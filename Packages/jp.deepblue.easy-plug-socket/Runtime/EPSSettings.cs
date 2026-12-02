@@ -36,5 +36,11 @@ namespace DeepBlue.EasyPlugSocket
 
         [Tooltip("アバターを読み込んだときに「旧方式対応」をオンにします。")]
         public bool legacyDefault = true;
+
+        [Tooltip("メニューに「デュアル」を足します（オンのあいだは、複数のプラグをそれぞれ別のソケットに同時に入れられます）。")]
+        public bool dualModeAvailable = true;
+
+        [Tooltip("アバターを読み込んだときに「デュアル」をオンにします。")]
+        public bool dualModeDefault = false;
     }
 }

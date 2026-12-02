@@ -359,6 +359,13 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 EPSGui.Prop(serializedObject, "autoModeDefault", "最初からオンにする");
             }
 
+            EPSGui.Header("デュアルモード");
+            EPSGui.Prop(serializedObject, "dualModeAvailable", "メニューに「デュアル」を足す", "オンのあいだ、複数のプラグをそれぞれ別のソケットに同時に入れられます（自動・旧方式対応がオンでも）。");
+            using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("dualModeAvailable").boolValue))
+            {
+                EPSGui.Prop(serializedObject, "dualModeDefault", "最初からオンにする");
+            }
+
             EPSGui.Header("旧方式（SPS1/2・TPS・DPS）への対応");
             EPSGui.Prop(serializedObject, "legacyAvailable", "ライトを付ける", "旧方式のプラグは、ソケットの位置をライトで受け取ります。");
             using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("legacyAvailable").boolValue))
@@ -367,7 +374,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             }
             if (serializedObject.FindProperty("legacyAvailable").boolValue)
             {
-                EditorGUILayout.HelpBox("ライトが付くので、アバターの Performance Rank が下がります。旧方式がオンのあいだは、ソケットは 1 つずつ有効になります。", MessageType.Info);
+                EditorGUILayout.HelpBox("ライトが付くので、アバターの Performance Rank が下がります。旧方式がオンのあいだは、ソケットは 1 つずつ有効になります（デュアルがオンのときを除く）。", MessageType.Info);
             }
 
             var settings = (EPSSettings)target;

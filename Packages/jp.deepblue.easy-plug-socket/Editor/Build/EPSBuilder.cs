@@ -155,12 +155,20 @@ namespace DeepBlue.EasyPlugSocket.Editor
             var anyAuto = state.sockets.Any(s => s.autoRoot != null);
             var anySound = false;
 
+            // デュアルモードは「1 つずつ」の決まり（旧方式対応・自動）を外すスイッチなので、それが働くアバターにだけ作る
+            var toggleCount = state.sockets.Count(s => s.hasToggle);
+            var autoCount = state.sockets.Count(s => s.autoRoot != null);
+            var anyDual = (settings == null || settings.dualModeAvailable)
+                          && ((anyLegacy && toggleCount >= 2) || autoCount >= 2);
+            var dualDefault = settings != null && settings.dualModeDefault;
+
             if (anyLegacy) fx.Bool(EPSNames.LegacyParameter, settings == null || settings.legacyDefault);
             if (anyAuto) fx.Bool(EPSNames.AutoParameter, settings != null && settings.autoModeDefault);
+            if (anyDual) fx.Bool(EPSNames.DualParameter, dualDefault);
 
             foreach (var s in state.sockets) BuildSocketLayer(fx, s, avatarRoot, anyLegacy);
-            if (anyLegacy) BuildExclusiveLayer(fx, state.sockets);
-            if (anyAuto) BuildAutoLayer(fx, state.sockets, avatarRoot);
+            if (anyLegacy) BuildExclusiveLayer(fx, state.sockets, anyDual);
+            if (anyAuto) BuildAutoLayer(fx, state.sockets, avatarRoot, anyDual);
 
             foreach (var s in state.sockets)
             {
@@ -187,6 +195,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 parameters.parameters.Add(BoolParameter(s.parameter, s.component.defaultOn, saved, false));
             }
             if (anyAuto) parameters.parameters.Add(BoolParameter(EPSNames.AutoParameter, settings != null && settings.autoModeDefault, saved, true));
+            if (anyDual) parameters.parameters.Add(BoolParameter(EPSNames.DualParameter, dualDefault, saved, true));
             if (anyLegacy) parameters.parameters.Add(BoolParameter(EPSNames.LegacyParameter, settings == null || settings.legacyDefault, saved, false));
             if (anySound) parameters.parameters.Add(BoolParameter(EPSNames.SoundParameter, true, saved, false));
 
@@ -200,7 +209,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 merge.deleteAttachedAnimator = false;
             }
 
-            BuildMenu(generated.transform, settings, state.sockets, anyAuto, anyLegacy, anySound);
+            BuildMenu(generated.transform, settings, state.sockets, anyAuto, anyDual, anyLegacy, anySound);
         }
 
         private static ParameterConfig BoolParameter(string name, bool defaultValue, bool saved, bool localOnly)
@@ -573,8 +582,10 @@ namespace DeepBlue.EasyPlugSocket.Editor
         /// <summary>
         /// 旧方式がオンのあいだは、ソケットを 1 つだけ有効にする（ライトを拾うプラグは近くのライトを 4 個までしか見ないため）。
         /// パラメーターの値を見て動くので、メニュー以外（パラメータードライバーなど）で値が変わっても同じように働く。
+        /// デュアルモードがオンのあいだは何もしない（もとの DPS と同じく、オンのソケットのライトを全部出す）。
+        /// デュアルモードを切ったときに 2 つ以上オンなら、並びの先のソケットを残してほかをオフにする。
         /// </summary>
-        private static void BuildExclusiveLayer(FxBuilder fx, List<SocketBuild> sockets)
+        private static void BuildExclusiveLayer(FxBuilder fx, List<SocketBuild> sockets, bool anyDual)
         {
             var toggles = sockets.Where(s => s.hasToggle).ToList();
             if (toggles.Count < 2) return;
@@ -598,14 +609,21 @@ namespace DeepBlue.EasyPlugSocket.Editor
                         value = 0f,
                     });
                 }
-                FxBuilder.Any(sm, st, Cond.True(IsLocal), Cond.True(EPSNames.LegacyParameter), Cond.True(s.parameter));
+                var enter = new List<Cond> { Cond.True(IsLocal), Cond.True(EPSNames.LegacyParameter), Cond.True(s.parameter) };
+                if (anyDual) enter.Add(Cond.False(EPSNames.DualParameter));
+                FxBuilder.Any(sm, st, enter.ToArray());
                 FxBuilder.Go(st, idle, Cond.False(s.parameter));
                 FxBuilder.Go(st, idle, Cond.False(EPSNames.LegacyParameter));
+                if (anyDual) FxBuilder.Go(st, idle, Cond.True(EPSNames.DualParameter));
             }
         }
 
-        /// <summary>自動モード：プラグが近づいたソケットを 1 つだけ自動でオンにし、離れたらオフに戻す。</summary>
-        private static void BuildAutoLayer(FxBuilder fx, List<SocketBuild> sockets, Transform avatarRoot)
+        /// <summary>
+        /// 自動モード：プラグが近づいたソケットを自動でオンにし、離れたらオフに戻す。
+        /// ふだんは「EPS Auto」の層が 1 つだけを扱う。デュアルモードがオンのあいだは、ソケットごとの層（EPS Auto Dual）が
+        /// それぞれを扱う（2 本のプラグが前穴と後穴に近づけば、両方オンになる）。検出の受け手のオン・オフは、どちらのときも「EPS Auto」の層が持つ。
+        /// </summary>
+        private static void BuildAutoLayer(FxBuilder fx, List<SocketBuild> sockets, Transform avatarRoot, bool anyDual)
         {
             var autos = sockets.Where(s => s.autoRoot != null).ToList();
             if (autos.Count == 0) return;
@@ -627,8 +645,9 @@ namespace DeepBlue.EasyPlugSocket.Editor
             FxBuilder.Go(off, scan, Cond.True(IsLocal), Cond.True(EPSNames.AutoParameter));
             FxBuilder.Go(scan, off, Cond.False(EPSNames.AutoParameter));
 
-            const float enter = 0.4f;
-            const float leave = 0.02f;
+            // デュアルモードの層を作るのは、自動で扱うソケットが 2 つ以上あるときだけ。
+            // そのときは、デュアルモードがオンのあいだ「EPS Auto」の層は新しくソケットをつかまない（つかんでいるものは離れるまで持つ）。
+            var dualLayers = anyDual && autos.Count >= 2;
             var row = 0;
             foreach (var s in autos)
             {
@@ -636,39 +655,68 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 {
                     if (p != null) fx.Float(p);
                 }
-
-                // 時間待ちは「条件なしで時間だけ待つ遷移」に分けてある。
-                // 終了時刻と条件を 1 つの遷移に両方付けると、条件はその時刻の 1 フレームでしか見られないため。
-                var entering = fx.State(sm, "Hold (Enter) " + s.index, onClip, 3, row);
-                Drive(entering, s.parameter, true);
-                var hold = fx.State(sm, "Hold " + s.index, onClip, 4, row);
-                var leaving = fx.State(sm, "Hold (Leaving) " + s.index, onClip, 5, row);
-                var release = fx.State(sm, "Release " + s.index, onClip, 6, row);
-                Drive(release, s.parameter, false);
-                var blocked = fx.State(sm, "Manual Off " + s.index, onClip, 7, row);
-                row++;
-
-                var nears = new[] { s.nearParamO, s.nearParamS }.Where(p => p != null).ToList();
-                foreach (var p in nears) FxBuilder.Go(scan, entering, Cond.False(s.parameter), Cond.Greater(p, enter));
-                // オンにした値が行き渡るまで待つ
-                FxBuilder.GoAfter(entering, hold, 0.2f);
-
-                var gone = nears.Select(p => Cond.Less(p, leave)).ToArray();
-                // 自動モードが切られた → オフに戻す
-                FxBuilder.Go(hold, release, Cond.False(EPSNames.AutoParameter));
-                // 入っている間に手でオフにされた → 離れるまで再びオンにしない
-                FxBuilder.Go(hold, blocked, Cond.False(s.parameter));
-                // 離れた → 少し待って、戻ってこなければオフに戻す
-                FxBuilder.Go(hold, leaving, gone);
-                FxBuilder.Go(leaving, release, Cond.False(EPSNames.AutoParameter));
-                FxBuilder.Go(leaving, blocked, Cond.False(s.parameter));
-                foreach (var p in nears) FxBuilder.Go(leaving, hold, Cond.Greater(p, leave));
-                FxBuilder.GoAfter(leaving, release, 0.2f);
-
-                FxBuilder.Go(blocked, scan, gone);
-                FxBuilder.Go(blocked, off, Cond.False(EPSNames.AutoParameter));
-                FxBuilder.GoAfter(release, scan, 0.1f);
+                AddAutoChain(fx, sm, off, scan, s, onClip, row++, dualLayers ? Cond.False(EPSNames.DualParameter) : (Cond?)null);
             }
+
+            if (!dualLayers) return;
+            foreach (var s in autos)
+            {
+                var dsm = fx.Layer("EPS Auto Dual " + s.index);
+                var dOff = fx.State(dsm, "Off", null, 1, 0);
+                var dScan = fx.State(dsm, "Scan", null, 2, 0);
+                dsm.defaultState = dOff;
+                FxBuilder.Go(dOff, dScan, Cond.True(IsLocal), Cond.True(EPSNames.AutoParameter), Cond.True(EPSNames.DualParameter));
+                FxBuilder.Go(dScan, dOff, Cond.False(EPSNames.AutoParameter));
+                FxBuilder.Go(dScan, dOff, Cond.False(EPSNames.DualParameter));
+                AddAutoChain(fx, dsm, dOff, dScan, s, null, 0, null);
+            }
+        }
+
+        /// <summary>
+        /// 自動モードの、1 つのソケット分の流れ（近づく → オン → 離れる → オフ）。
+        /// scan から入り、終わると scan に戻る。自動モードが切られたら off へ。
+        /// </summary>
+        private static void AddAutoChain(FxBuilder fx, AnimatorStateMachine sm, AnimatorState off, AnimatorState scan,
+            SocketBuild s, Motion motion, int row, Cond? enterExtra)
+        {
+            const float enter = 0.4f;
+            const float leave = 0.02f;
+
+            // 時間待ちは「条件なしで時間だけ待つ遷移」に分けてある。
+            // 終了時刻と条件を 1 つの遷移に両方付けると、条件はその時刻の 1 フレームでしか見られないため。
+            var entering = fx.State(sm, "Hold (Enter) " + s.index, motion, 3, row);
+            Drive(entering, s.parameter, true);
+            var hold = fx.State(sm, "Hold " + s.index, motion, 4, row);
+            var leaving = fx.State(sm, "Hold (Leaving) " + s.index, motion, 5, row);
+            var release = fx.State(sm, "Release " + s.index, motion, 6, row);
+            Drive(release, s.parameter, false);
+            var blocked = fx.State(sm, "Manual Off " + s.index, motion, 7, row);
+
+            var nears = new[] { s.nearParamO, s.nearParamS }.Where(p => p != null).ToList();
+            foreach (var p in nears)
+            {
+                var conds = new List<Cond> { Cond.False(s.parameter), Cond.Greater(p, enter) };
+                if (enterExtra.HasValue) conds.Add(enterExtra.Value);
+                FxBuilder.Go(scan, entering, conds.ToArray());
+            }
+            // オンにした値が行き渡るまで待つ
+            FxBuilder.GoAfter(entering, hold, 0.2f);
+
+            var gone = nears.Select(p => Cond.Less(p, leave)).ToArray();
+            // 自動モードが切られた → オフに戻す
+            FxBuilder.Go(hold, release, Cond.False(EPSNames.AutoParameter));
+            // 入っている間に手でオフにされた → 離れるまで再びオンにしない
+            FxBuilder.Go(hold, blocked, Cond.False(s.parameter));
+            // 離れた → 少し待って、戻ってこなければオフに戻す
+            FxBuilder.Go(hold, leaving, gone);
+            FxBuilder.Go(leaving, release, Cond.False(EPSNames.AutoParameter));
+            FxBuilder.Go(leaving, blocked, Cond.False(s.parameter));
+            foreach (var p in nears) FxBuilder.Go(leaving, hold, Cond.Greater(p, leave));
+            FxBuilder.GoAfter(leaving, release, 0.2f);
+
+            FxBuilder.Go(blocked, scan, gone);
+            FxBuilder.Go(blocked, off, Cond.False(EPSNames.AutoParameter));
+            FxBuilder.GoAfter(release, scan, 0.1f);
         }
 
         private static void Drive(AnimatorState state, string parameter, bool value)
@@ -730,10 +778,10 @@ namespace DeepBlue.EasyPlugSocket.Editor
         // ------------------------------------------------------------------
         // メニュー
         // ------------------------------------------------------------------
-        private static void BuildMenu(Transform generated, EPSSettings settings, List<SocketBuild> sockets, bool anyAuto, bool anyLegacy, bool anySound)
+        private static void BuildMenu(Transform generated, EPSSettings settings, List<SocketBuild> sockets, bool anyAuto, bool anyDual, bool anyLegacy, bool anySound)
         {
             var toggles = sockets.Where(s => s.hasToggle).ToList();
-            if (toggles.Count == 0 && !anyAuto && !anyLegacy && !anySound) return;
+            if (toggles.Count == 0 && !anyAuto && !anyDual && !anyLegacy && !anySound) return;
 
             var saved = settings != null && settings.saveState;
             var menuObj = Child(generated, "EPS Menu");
@@ -751,6 +799,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             };
 
             if (anyAuto) AddToggle(menuObj.transform, "自動", EPSNames.AutoParameter, null, saved, settings != null && settings.autoModeDefault, false);
+            if (anyDual) AddToggle(menuObj.transform, "デュアル", EPSNames.DualParameter, null, saved, settings != null && settings.dualModeDefault, false);
             foreach (var s in toggles) AddToggle(menuObj.transform, s.menuName, s.parameter, s.component.menuIcon, saved, s.component.defaultOn, true);
             if (anyLegacy) AddToggle(menuObj.transform, "旧方式対応", EPSNames.LegacyParameter, null, saved, settings == null || settings.legacyDefault, true);
             if (anySound) AddToggle(menuObj.transform, "音", EPSNames.SoundParameter, null, saved, true, true);

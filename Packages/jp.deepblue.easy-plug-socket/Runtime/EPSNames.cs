@@ -22,6 +22,12 @@ namespace DeepBlue.EasyPlugSocket
         /// <summary>音（EPS Sound）全体のオン・オフ（Bool、同期）。</summary>
         public const string SoundParameter = "EPS/Sound";
 
+        /// <summary>
+        /// デュアルモードのオン・オフ（Bool、同期しない、装着者のクライアントだけで使う）。
+        /// オンのあいだは、旧方式対応や自動モードがオンでも、複数のソケットを同時に有効にできる。
+        /// </summary>
+        public const string DualParameter = "EPS/Dual";
+
         /// <summary>ソケットごとのオン・オフ（Bool、同期）の名前の先頭。後ろにソケットの ID が付く。</summary>
         public const string SocketParameterPrefix = EPSSocket.ParameterPrefix;
 

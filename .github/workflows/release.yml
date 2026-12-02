@@ -1,0 +1,95 @@
+# 版を公開する。
+#
+# 動かし方（どちらか）：
+#   ・GitHub の「Actions」→「Release」→「Run workflow」を押す
+#   ・「v0.1.0」のように、package.json の版と同じ番号のタグを push する
+#
+# すること：
+#   1. パッケージを zip と .unitypackage にして、GitHub の「Releases」に置く（すでにある版は、ファイルを置き直す）
+#   2. これまでの全部の版から「パッケージの一覧」（index.json）を作り、GitHub Pages に置く
+#      → ALCOM・VCC に追加するアドレスは https://<ユーザー名>.github.io/<リポジトリ名>/index.json
+#
+# 最初に 1 回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にしておく。
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: zip を作って Releases に置く
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: zip を作る
+        id: build
+        run: |
+          bash tools/build_release.sh | tee build.log
+          VERSION="$(grep '^version=' build.log | cut -d= -f2)"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: タグと版の番号が合っているか確かめる
+        if: github.ref_type == 'tag'
+        run: |
+          if [ "${{ github.ref_name }}" != "${{ steps.build.outputs.tag }}" ]; then
+            echo "タグ（${{ github.ref_name }}）と package.json の版（${{ steps.build.outputs.tag }}）が違います。" >&2
+            exit 1
+          fi
+
+      - name: Releases に置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip dist/*.unitypackage dist/package.json --clobber
+          else
+            gh release create "$TAG" dist/*.zip dist/*.unitypackage dist/package.json \
+              --target "$GITHUB_SHA" --title "$TAG" --notes-file dist/notes.md
+          fi
+
+  listing:
+    name: 一覧を作って Pages に置く
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: これまでの版のファイルを集める
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p _releases
+          for TAG in $(gh release list --limit 200 --json tagName --jq '.[].tagName'); do
+            mkdir -p "_releases/$TAG"
+            gh release download "$TAG" --dir "_releases/$TAG" --pattern "*.zip" --pattern "package.json" || true
+          done
+          ls -R _releases
+
+      - name: 一覧を作る
+        run: python3 tools/build_listing.py --releases _releases --repo "$GITHUB_REPOSITORY" --out _site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

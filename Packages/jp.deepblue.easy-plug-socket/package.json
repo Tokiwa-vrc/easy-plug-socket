@@ -1,0 +1,20 @@
+{
+  "name": "jp.deepblue.easy-plug-socket",
+  "displayName": "Easy Plug Socket",
+  "version": "0.1.0",
+  "unity": "2022.3",
+  "description": "Modular Avatar で簡単にセットアップできる、オープンソースの Plug / Socket ギミック（EPS）。VRCFury の SPS と VRChat 内で連動します。",
+  "license": "MIT",
+  "author": {
+    "name": "Deep Blue",
+    "url": "https://github.com/Tokiwa-vrc"
+  },
+  "vpmDependencies": {
+    "com.vrchat.avatars": ">=3.10.6",
+    "nadena.dev.ndmf": ">=1.11.0 <2.0.0",
+    "nadena.dev.modular-avatar": ">=1.16.0 <2.0.0"
+  },
+  "documentationUrl": "https://github.com/Tokiwa-vrc/easy-plug-socket#readme",
+  "changelogUrl": "https://github.com/Tokiwa-vrc/easy-plug-socket/blob/main/Packages/jp.deepblue.easy-plug-socket/CHANGELOG.md",
+  "licensesUrl": "https://github.com/Tokiwa-vrc/easy-plug-socket/blob/main/LICENSE"
+}

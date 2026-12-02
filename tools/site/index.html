@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy Plug Socket</title>
+<style>
+  :root { --bg: #ffffff; --fg: #1c1c1c; --sub: #5c5c5c; --line: #dcdcdc; --plug: #6f8f00; --socket: #7a45d6; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161616; --fg: #ededed; --sub: #a4a4a4; --line: #333333; --plug: #aad816; --socket: #ae72f9; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; line-height: 1.7; }
+  main { max-width: 640px; margin: 0 auto; padding: 48px 16px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--sub); font-size: 14px; }
+  a.button { display: inline-block; margin: 20px 0 8px; padding: 12px 20px; border-radius: 8px; background: var(--socket); color: #ffffff; text-decoration: none; font-weight: 600; }
+  code { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+  a { color: var(--socket); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Easy Plug Socket（EPS）</h1>
+  <p class="sub">Modular Avatar で簡単にセットアップできる、オープンソースの Plug / Socket ギミック</p>
+  <a class="button" id="add" href="#">ALCOM・VCC に追加</a>
+  <p class="sub">ボタンで開かないときは、次のアドレスを ALCOM・VCC の「リポジトリを追加」に貼り付けます。</p>
+  <code id="url"></code>
+  <p><a id="repo" href="#">使い方・ソースコード（GitHub）</a></p>
+</main>
+<script>
+  var listing = new URL("index.json", location.href).href;
+  document.getElementById("url").textContent = listing;
+  document.getElementById("add").href = "vcc://vpm/addRepo?url=" + encodeURIComponent(listing);
+  var owner = location.hostname.split(".")[0];
+  var name = location.pathname.split("/").filter(Boolean)[0] || "";
+  document.getElementById("repo").href = "https://github.com/" + owner + "/" + name;
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# 組み立ての出力
+/dist/
+/_site/
+/_releases/
+
+# OS・エディターが作るもの
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

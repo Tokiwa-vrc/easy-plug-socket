@@ -1,0 +1,384 @@
+// Easy Plug Socket (EPS)
+// SPDX-License-Identifier: MIT
+
+using System.Collections.Generic;
+using System.Linq;
+using nadena.dev.modular_avatar.core;
+using UnityEditor;
+using UnityEngine;
+
+namespace DeepBlue.EasyPlugSocket.Editor
+{
+    internal static class EPSGui
+    {
+        public static void Prop(SerializedObject so, string name, string label, string tooltip = null)
+        {
+            var p = so.FindProperty(name);
+            if (p == null) return;
+            EditorGUILayout.PropertyField(p, new GUIContent(label, tooltip ?? p.tooltip), true);
+        }
+
+        /// <summary>
+        /// 説明文の枠。Unity は半角の空白があるとそこで先に折り返すので（「EPS」の直後で行が変わるなど）、
+        /// 空白を「折り返さない空白」に替えて、枠の幅いっぱいまで使う。
+        /// </summary>
+        public static void Note(string text, MessageType type = MessageType.None)
+        {
+            EditorGUILayout.HelpBox(text.Replace(' ', '\u00A0'), type);
+        }
+
+        public static void Header(string text)
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField(text, EditorStyles.boldLabel);
+        }
+
+        /// <summary>
+        /// 見出しのロゴ。ロゴの文字は黒なので、暗いテーマでも読めるように白い帯の上に置く。
+        /// </summary>
+        public static void Logo()
+        {
+            var logo = EPSBrand.Logo;
+            if (logo == null) return;
+            EditorGUILayout.Space(2f);
+            var rect = GUILayoutUtility.GetRect(0f, 40f, GUILayout.ExpandWidth(true));
+            if (Event.current.type == EventType.Repaint)
+            {
+                // 角を少し丸めた白い帯
+                GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, Color.white, 0f, 5f);
+                const float pad = 9f;
+                var height = rect.height - pad * 2f;
+                var width = height * logo.width / logo.height;
+                var maxWidth = rect.width - pad * 2f;
+                if (width > maxWidth)
+                {
+                    width = maxWidth;
+                    height = width * logo.height / logo.width;
+                }
+                var inner = new Rect(rect.x + (rect.width - width) * 0.5f, rect.y + (rect.height - height) * 0.5f, width, height);
+                GUI.DrawTexture(inner, logo, ScaleMode.ScaleToFit, true);
+            }
+            EditorGUILayout.Space(2f);
+        }
+
+        public static bool UniformScale(Transform t, out string offender)
+        {
+            offender = null;
+            for (var x = t; x != null; x = x.parent)
+            {
+                var s = x.localScale;
+                var m = Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+                if (m < 1e-6f || Mathf.Abs(s.x - s.y) / m > 0.05f || Mathf.Abs(s.x - s.z) / m > 0.05f)
+                {
+                    offender = x.name;
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    [CustomEditor(typeof(EPSSocket))]
+    [CanEditMultipleObjects]
+    internal class EPSSocketEditor : UnityEditor.Editor
+    {
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+            EPSGui.Logo();
+            EditorGUILayout.HelpBox("ソケット（受ける側）です。このオブジェクトの位置が入口（シーンの紫の輪）です。黄緑の矢印が、プラグの入ってくる向きです（+Z が外向きなので、矢印は -Z を向きます）。", MessageType.None);
+
+            EPSGui.Prop(serializedObject, "displayName", "メニューに出る名前", "空のときはオブジェクトの名前を使います。");
+            EPSGui.Prop(serializedObject, "kind", "場所の種類", "音の種類と、形の自動判定に使います。");
+            EPSGui.Prop(serializedObject, "shape", "形", "Auto：口・前穴・後穴は穴、それ以外は輪。Hole（穴）：入った先は見えなくなります。Ring（輪）：通り抜けます。");
+
+            EPSGui.Header("メニュー");
+            EPSGui.Prop(serializedObject, "addMenuToggle", "メニューでオン・オフする", "オフにすると、このソケットは常に有効になります。");
+            using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("addMenuToggle").boolValue))
+            {
+                EPSGui.Prop(serializedObject, "defaultOn", "最初からオンにする");
+                EPSGui.Prop(serializedObject, "autoMode", "自動モードの対象にする", "「自動」がオンのあいだ、プラグが近づくと自動でオンになります。");
+                EPSGui.Prop(serializedObject, "menuIcon", "メニューのアイコン");
+            }
+
+            EPSGui.Header("反応する相手");
+            EPSGui.Prop(serializedObject, "allowOthers", "ほかの人のプラグ");
+            EPSGui.Prop(serializedObject, "allowSelf", "自分のプラグ", "腰に付いたソケットは、腰に付いた自分のプラグには反応しません。");
+
+            EPSGui.Header("深さに合わせて動かすブレンドシェイプ");
+            EPSGui.Prop(serializedObject, "depthBlendShapes", "ブレンドシェイプ", "プラグの深さ（メートル）に合わせて値を動かします。");
+
+            EPSGui.Header("ほかのギミックから使う名前");
+            EPSGui.Prop(serializedObject, "parameterId", "パラメーターの ID", "英数字。アバターの中で重ならないようにします。");
+            if (targets.Length == 1)
+            {
+                var socket = (EPSSocket)target;
+                var name = EPSNames.GetSocketParameter(socket);
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField("パラメーター名", name);
+                if (GUILayout.Button("コピー", GUILayout.Width(60))) EditorGUIUtility.systemCopyBuffer = name;
+                EditorGUILayout.EndHorizontal();
+
+                if (!EPSGui.UniformScale(socket.transform, out var offender))
+                {
+                    EditorGUILayout.HelpBox("「" + offender + "」の Scale が X・Y・Z で違っています。大きさがずれるので、同じ値にしてください。", MessageType.Warning);
+                }
+                if (socket.GetComponent<EPSSound>() == null)
+                {
+                    if (GUILayout.Button("音を付ける（EPS Sound を追加）")) Undo.AddComponent<EPSSound>(socket.gameObject);
+                }
+            }
+            serializedObject.ApplyModifiedProperties();
+        }
+
+        private void OnSceneGUI()
+        {
+            // プラグが入ってくる向きの目安を、うすい筒で描く
+            var socket = (EPSSocket)target;
+            var t = socket.transform;
+            var scale = EPSBuilder.WorldScale(t);
+            Handles.color = new Color(1f, 0.35f, 0.6f, 0.5f);
+            var outward = t.forward;
+            const float radius = 0.02f;
+            for (var d = 0; d <= 3; d++)
+            {
+                Handles.DrawWireDisc(t.position + outward * (0.05f * d * scale), outward, radius * scale);
+            }
+            foreach (var dir in new[] { t.right, -t.right, t.up, -t.up })
+            {
+                Handles.DrawLine(t.position + dir * radius * scale, t.position + dir * radius * scale + outward * 0.15f * scale);
+            }
+            Handles.Label(t.position + outward * 0.17f * scale, "プラグはこちらから");
+        }
+    }
+
+    [CustomEditor(typeof(EPSPlug))]
+    internal class EPSPlugEditor : UnityEditor.Editor
+    {
+        private readonly Dictionary<Shader, string> _status = new Dictionary<Shader, string>();
+
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+            EPSGui.Logo();
+            var plug = (EPSPlug)target;
+            EditorGUILayout.HelpBox("プラグ（差し込む側）です。このオブジェクトの位置が根元、青い線（+Z）が先端の向きです。", MessageType.None);
+
+            EPSGui.Header("メッシュ");
+            EPSGui.Prop(serializedObject, "autoRenderers", "メッシュを自動で探す", "このオブジェクトの下にあるメッシュを使います。");
+            if (!serializedObject.FindProperty("autoRenderers").boolValue)
+            {
+                EPSGui.Prop(serializedObject, "renderers", "曲げるメッシュ");
+            }
+
+            EPSGui.Header("大きさ");
+            EPSGui.Prop(serializedObject, "autoSize", "メッシュから測る");
+            var renderers = PlugMeasure.FindRenderers(plug);
+            if (serializedObject.FindProperty("autoSize").boolValue)
+            {
+                if (renderers.Count > 0 && PlugMeasure.Measure(plug.transform, renderers, out var l, out var r))
+                {
+                    var s = EPSBuilder.WorldScale(plug.transform);
+                    EditorGUILayout.LabelField("測った長さ", (l * s * 100f).ToString("F1") + " cm");
+                    EditorGUILayout.LabelField("測った太さ（直径）", (r * s * 200f).ToString("F1") + " cm");
+                    if (Event.current.type == EventType.Repaint && (Mathf.Abs(plug.length - l) > 1e-5f || Mathf.Abs(plug.radius - r) > 1e-5f))
+                    {
+                        // 枠線の表示用に、測った値を覚えておく
+                        plug.length = l;
+                        plug.radius = r;
+                    }
+                }
+                else
+                {
+                    EditorGUILayout.HelpBox("メッシュが見つからないか、先端（+Z）の側に頂点がありません。向きを確かめてください。", MessageType.Warning);
+                }
+            }
+            else
+            {
+                EPSGui.Prop(serializedObject, "length", "長さ（ローカル）");
+                EPSGui.Prop(serializedObject, "radius", "太さ・半径（ローカル）");
+            }
+            if (renderers.Count > 0 && GUILayout.Button("向きをメッシュに合わせ直す"))
+            {
+                var attach = plug.transform.parent != null && plug.transform.parent.parent != null
+                    ? plug.transform.parent.parent.position
+                    : plug.transform.position;
+                if (PlugMeasure.GuessAxis(renderers, attach, out var basePosition, out var direction))
+                {
+                    Undo.RecordObject(plug.transform, "EPS プラグの向き");
+                    var up = Mathf.Abs(Vector3.Dot(direction, Vector3.up)) > 0.9f ? Vector3.forward : Vector3.up;
+                    plug.transform.SetPositionAndRotation(basePosition, Quaternion.LookRotation(direction, up));
+                }
+            }
+
+            EPSGui.Header("動き");
+            EPSGui.Prop(serializedObject, "deform", "ソケットに合わせて曲げる", "オフにすると Contact だけを出します（相手の音や反応は動きます）。");
+            EPSGui.Prop(serializedObject, "stopPhysBones", "入っている間 PhysBone を止める", "このプラグの下にある PhysBone を止めて、真っすぐに戻します。");
+
+            EPSGui.Header("反応する相手");
+            EPSGui.Prop(serializedObject, "allowOthers", "ほかの人のソケット");
+            EPSGui.Prop(serializedObject, "allowSelf", "自分のソケット", "腰に付いたプラグは、腰にある自分のソケットには反応しません。");
+
+            if (!EPSGui.UniformScale(plug.transform, out var offender))
+            {
+                EditorGUILayout.HelpBox("「" + offender + "」の Scale が X・Y・Z で違っています。曲がり方がずれるので、同じ値にしてください。", MessageType.Warning);
+            }
+
+            EPSGui.Header("シェーダーの対応");
+            if (GUILayout.Button("対応できるか確認する"))
+            {
+                _status.Clear();
+                foreach (var renderer in renderers)
+                {
+                    foreach (var m in renderer.sharedMaterials)
+                    {
+                        if (m == null || m.shader == null || _status.ContainsKey(m.shader)) continue;
+                        var patched = ShaderPatcher.GetPatched(m.shader, out var message);
+                        _status[m.shader] = patched != null ? null : (string.IsNullOrEmpty(message) ? "対応できません" : message);
+                    }
+                }
+            }
+            foreach (var pair in _status)
+            {
+                if (pair.Value == null) EditorGUILayout.HelpBox(pair.Key.name + "：対応できます", MessageType.Info);
+                else EditorGUILayout.HelpBox(pair.Key.name + "：曲げられません（Contact は動きます）。" + pair.Value, MessageType.Warning);
+            }
+            serializedObject.ApplyModifiedProperties();
+        }
+    }
+
+    [CustomEditor(typeof(EPSSound))]
+    internal class EPSSoundEditor : UnityEditor.Editor
+    {
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+            EPSGui.Logo();
+            var sound = (EPSSound)target;
+            var socket = sound.GetComponent<EPSSocket>();
+            EditorGUILayout.HelpBox("ソケットに音を付けます。入れる動き・抜く動きが始まるたびに、そのときの強さに合った音を 1 つ鳴らします。"
+                                    + "速い動きで奥まで入って止まると「当たった音」、完全に抜けると「抜けた音」が鳴ります。", MessageType.None);
+
+            EPSGui.Prop(serializedObject, "soundSet", "音のセット", "空のときは、場所の種類に合った同梱のセットを使います。");
+            var set = sound.soundSet != null ? sound.soundSet : (socket != null ? EPSBuilder.DefaultSoundSet(socket.kind) : null);
+            if (set == null)
+            {
+                EditorGUILayout.HelpBox("音のセットが見つかりません。", MessageType.Warning);
+            }
+            else
+            {
+                var count = set.ClipCount;
+                EditorGUILayout.LabelField("使うセット", set.name + "（音声 " + count + " 個）");
+                if (count == 0)
+                {
+                    EditorGUILayout.HelpBox("このセットには音声ファイルが入っていません。入れるまで音は鳴りません。", MessageType.Warning);
+                }
+                if (GUILayout.Button("セットを開く")) Selection.activeObject = set;
+            }
+
+            EPSGui.Header("鳴り方");
+            EPSGui.Prop(serializedObject, "volume", "音量");
+            EPSGui.Prop(serializedObject, "maxDistance", "聞こえる距離（m）");
+
+            EPSGui.Header("強さの段");
+            EditorGUILayout.HelpBox("プラグが半分より浅いあいだは「浅め」。半分以上入っているときは、動きの速さで「普通目」→「やや激し目」→「かなり激し目」になります。", MessageType.None);
+            EPSGui.Prop(serializedObject, "fastThreshold", "「やや激し目」になる速さ（m/s）");
+            EPSGui.Prop(serializedObject, "hardThreshold", "「かなり激し目」になる速さ（m/s）");
+
+            EPSGui.Header("当たった音");
+            EPSGui.Prop(serializedObject, "hitOnlyWhenDeep", "半分以上入っているときだけ鳴らす", "当たった音は、「やや激し目」以上の速さで入れて止まったときに鳴ります。");
+
+            EPSGui.Header("手で触れたときの音");
+            EditorGUILayout.HelpBox("手（自分の手・ほかの人の手）で入口に触れるたび、触れたまま動かすたびに、「浅め」の音を 1 つ鳴らします。"
+                                    + "ソケットがオフでも、メニューの「音」がオンなら鳴ります。プラグが入口を通っているあいだは鳴りません。", MessageType.None);
+            EPSGui.Prop(serializedObject, "handTouch", "手で触れたとき", "「自動」は、場所の種類が前穴のソケットだけ鳴らします。");
+            if (socket != null)
+            {
+                EditorGUILayout.LabelField("このソケットでは", sound.ResolveHandTouch(socket.kind) ? "鳴らす" : "鳴らさない");
+            }
+            EPSGui.Prop(serializedObject, "touchRadius", "触れたとみなす広さ（m）", "入口からの半径です。");
+
+            EPSGui.Header("判定");
+            EPSGui.Prop(serializedObject, "detectRadius", "入口の判定の広さ（m）", "小さいほど、まわりに Contact が多くても安定します。大きいほど、ずれた差し込みも拾います。");
+            serializedObject.ApplyModifiedProperties();
+        }
+    }
+
+    [CustomEditor(typeof(EPSSoundSet))]
+    internal class EPSSoundSetEditor : UnityEditor.Editor
+    {
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+            EPSGui.Logo();
+            EditorGUILayout.HelpBox("強さの段ごとに音声ファイルを並べます。同じ枠の中から、毎回ちがう 1 つが選ばれます。"
+                                    + "空の段は、近い段の音で埋められます。全部が空のセットは鳴りません。", MessageType.None);
+
+            EPSGui.Header("浅め（プラグが半分より浅いあいだ）");
+            EPSGui.Prop(serializedObject, "shallowIn", "入れる動きの音");
+            EPSGui.Prop(serializedObject, "shallowOut", "抜く動きの音");
+
+            EPSGui.Header("普通目（半分以上入っていて、ゆっくり）");
+            EPSGui.Prop(serializedObject, "normalIn", "入れる動きの音");
+            EPSGui.Prop(serializedObject, "normalOut", "抜く動きの音");
+
+            EPSGui.Header("やや激し目（速い）");
+            EPSGui.Prop(serializedObject, "fastIn", "入れる動きの音");
+            EPSGui.Prop(serializedObject, "fastOut", "抜く動きの音");
+
+            EPSGui.Header("かなり激し目（とても速い）");
+            EPSGui.Prop(serializedObject, "hardIn", "入れる動きの音");
+            EPSGui.Prop(serializedObject, "hardOut", "抜く動きの音");
+
+            EPSGui.Header("そのほか");
+            EPSGui.Prop(serializedObject, "hit", "当たった音（速い動きで奥まで入って止まったとき）");
+            EPSGui.Prop(serializedObject, "exit", "抜けた音（完全に抜けたとき）");
+            serializedObject.ApplyModifiedProperties();
+        }
+    }
+
+    [CustomEditor(typeof(EPSSettings))]
+    internal class EPSSettingsEditor : UnityEditor.Editor
+    {
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+            EPSGui.Logo();
+            EditorGUILayout.HelpBox("アバター全体の設定です。アバターの中に 1 つだけ置きます。", MessageType.None);
+
+            EPSGui.Header("メニュー");
+            EPSGui.Prop(serializedObject, "menuName", "メニューの名前");
+            EPSGui.Prop(serializedObject, "menuIcon", "メニューのアイコン", "空のときは、同梱の EPS のアイコンを使います。");
+            EPSGui.Prop(serializedObject, "installTarget", "メニューを足す先", "空のときは、メニューの一番上に足します。");
+            EPSGui.Prop(serializedObject, "saveState", "メニューの状態を保存する");
+
+            EPSGui.Header("自動モード");
+            EPSGui.Prop(serializedObject, "autoModeAvailable", "メニューに「自動」を足す", "オンのあいだ、プラグが近づいたソケットが自動で有効になります。");
+            using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("autoModeAvailable").boolValue))
+            {
+                EPSGui.Prop(serializedObject, "autoModeDefault", "最初からオンにする");
+            }
+
+            EPSGui.Header("旧方式（SPS1/2・TPS・DPS）への対応");
+            EPSGui.Prop(serializedObject, "legacyAvailable", "ライトを付ける", "旧方式のプラグは、ソケットの位置をライトで受け取ります。");
+            using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("legacyAvailable").boolValue))
+            {
+                EPSGui.Prop(serializedObject, "legacyDefault", "最初からオンにする");
+            }
+            if (serializedObject.FindProperty("legacyAvailable").boolValue)
+            {
+                EditorGUILayout.HelpBox("ライトが付くので、アバターの Performance Rank が下がります。旧方式がオンのあいだは、ソケットは 1 つずつ有効になります。", MessageType.Info);
+            }
+
+            var settings = (EPSSettings)target;
+            var root = settings.GetComponentInParent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>();
+            if (root != null)
+            {
+                var count = root.GetComponentsInChildren<EPSSettings>(true).Length;
+                if (count > 1) EditorGUILayout.HelpBox("EPS Settings がアバターの中に " + count + " 個あります。1 つにしてください。", MessageType.Warning);
+            }
+            if (GUILayout.Button("セットアップ画面を開く")) EPSSetupWindow.Open();
+            serializedObject.ApplyModifiedProperties();
+        }
+    }
+}

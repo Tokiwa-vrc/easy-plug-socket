@@ -1,5 +1,12 @@
 # 更新履歴
 
+## 0.2.1
+
+- 直し：VRCFury が入っていないプロジェクトで、水音（EPS Sound）を付けたアバターがアップロードできなかった
+  （VRChat SDK のエラー「Found one or several audio clips used in state behaviours with load type `Decompress On Load` which doesn't have `Load In Background` enabled」）。
+  同梱の音の取り込み設定で「Load In Background」をオンにしました。
+  自分で作った音のセットに入れた音も、アップロードのときに EPS がこの設定をオンにします（コンソールにお知らせが出ます）
+
 ## 0.2.0
 
 - デュアルモード（メニューの「デュアル」、初期はオフ）：オンのあいだ、複数のプラグをそれぞれ別のソケットに同時に入れられます。

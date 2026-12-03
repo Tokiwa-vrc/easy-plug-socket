@@ -489,6 +489,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
         private static void Play(AnimatorState state, string sourcePath, AudioClip[] clips, float volume)
         {
             if (clips == null || clips.Length == 0) return;
+            foreach (var clip in clips) EnsureLoadInBackground(clip);
             var play = state.AddStateMachineBehaviour<VRCAnimatorPlayAudio>();
             play.SourcePath = sourcePath;
             play.PlaybackOrder = clips.Length > 1 ? VRC_AnimatorPlayAudio.Order.UniqueRandom : VRC_AnimatorPlayAudio.Order.Random;
@@ -505,6 +506,31 @@ namespace DeepBlue.EasyPlugSocket.Editor
             play.StopOnEnter = true;
             play.PlayOnExit = false;
             play.StopOnExit = false;
+        }
+
+        /// <summary>
+        /// VRChat SDK は、VRC Animator Play Audio で鳴らす音のうち、読み込み方が「Decompress On Load」で
+        /// 「Load In Background」がオフのものがあると、アップロードを止める。
+        /// 同梱の音は最初からオンにしてある。利用者が音のセットに入れた音は、ここでその音の取り込み設定をオンにする。
+        /// </summary>
+        private static void EnsureLoadInBackground(AudioClip clip)
+        {
+            if (clip == null || clip.loadType != AudioClipLoadType.DecompressOnLoad || clip.loadInBackground) return;
+            var path = AssetDatabase.GetAssetPath(clip);
+            if (AssetImporter.GetAtPath(path) is AudioImporter importer)
+            {
+                importer.loadInBackground = true;
+                importer.SaveAndReimport();
+            }
+            if (clip.loadInBackground)
+            {
+                Debug.Log("[EPS] 音「" + path + "」の「Load In Background」をオンにしました（VRChat のアップロードの条件です）。", clip);
+            }
+            else
+            {
+                Debug.LogError("[EPS] 音「" + (string.IsNullOrEmpty(path) ? clip.name : path) + "」の「Load In Background」をオンにできませんでした。"
+                               + "このままだと VRChat にアップロードできません。Project ウィンドウでこの音を選び、Inspector の「Load In Background」にチェックを入れて「Apply」を押してください。", clip);
+            }
         }
     }
 }

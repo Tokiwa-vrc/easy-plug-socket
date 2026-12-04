@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 // Easy Plug Socket (EPS)
 // SPDX-License-Identifier: MIT
 //
@@ -114,7 +115,10 @@ namespace DeepBlue.EasyPlugSocket.Editor
             P("Wolferia", new[] { "wolferia", "ウルフェリア" }, 1.196f, 0.085f, 23f, 1f, 0.12f, 0.688f, 0.0125f, 0.69f, -0.03f),
         };
 
-        public static readonly EPSSocketKind[] Spots = { EPSSocketKind.Mouth, EPSSocketKind.Chest, EPSSocketKind.Front, EPSSocketKind.Back };
+        public static readonly EPSSocketKind[] Spots = {
+            EPSSocketKind.Mouth, EPSSocketKind.Chest, EPSSocketKind.Front, EPSSocketKind.Back,
+            EPSSocketKind.RightHand, EPSSocketKind.LeftHand,
+        };
 
         public static string SpotLabel(EPSSocketKind kind)
         {
@@ -125,6 +129,8 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 case EPSSocketKind.Front: return "前穴";
                 case EPSSocketKind.Back: return "後穴";
                 case EPSSocketKind.Hand: return "手";
+                case EPSSocketKind.RightHand: return "右手";
+                case EPSSocketKind.LeftHand: return "左手";
                 default: return "その他";
             }
         }
@@ -140,6 +146,8 @@ namespace DeepBlue.EasyPlugSocket.Editor
             {
                 case EPSSocketKind.Mouth: return HumanBodyBones.Head;
                 case EPSSocketKind.Chest: return HumanBodyBones.Chest;
+                case EPSSocketKind.RightHand: return HumanBodyBones.RightHand;
+                case EPSSocketKind.LeftHand: return HumanBodyBones.LeftHand;
                 default: return HumanBodyBones.Hips;
             }
         }
@@ -237,6 +245,15 @@ namespace DeepBlue.EasyPlugSocket.Editor
                     worldRotation = root.rotation * Quaternion.Euler(ChestPitch, 0, 0);
                     return true;
                 }
+                case EPSSocketKind.RightHand:
+                case EPSSocketKind.LeftHand:
+                {
+                    var hand = animator.GetBoneTransform(SpotBone(kind));
+                    if (hand == null) return false;
+                    worldPosition = hand.position;
+                    worldRotation = hand.rotation;
+                    return true;
+                }
                 case EPSSocketKind.Front:
                 case EPSSocketKind.Back:
                 {
@@ -254,7 +271,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
         /// <summary>プリセット（無ければ骨から推定）で、ワールドでの位置と向きを求める。</summary>
         public static bool Resolve(GameObject avatar, AvatarPreset preset, EPSSocketKind kind, out Vector3 worldPosition, out Quaternion worldRotation)
         {
-            if (preset != null)
+            if (preset != null && kind != EPSSocketKind.RightHand && kind != EPSSocketKind.LeftHand)
             {
                 var pose = preset.Get(kind);
                 worldPosition = avatar.transform.TransformPoint(pose.position);
@@ -265,3 +282,4 @@ namespace DeepBlue.EasyPlugSocket.Editor
         }
     }
 }
+#endif

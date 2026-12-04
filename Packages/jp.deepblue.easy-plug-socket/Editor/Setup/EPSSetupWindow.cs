@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 // Easy Plug Socket (EPS)
 // SPDX-License-Identifier: MIT
 
@@ -20,9 +21,9 @@ namespace DeepBlue.EasyPlugSocket.Editor
 
         private GameObject _avatar;
         private int _presetIndex;   // 0 = 自動、1 = 骨から推定、2〜 = プリセット
-        private readonly bool[] _spots = { true, false, true, true };
+        private readonly bool[] _spots = { true, false, true, true, false, false };
         private bool _addSound = true;
-        private readonly bool[] _soundSpots = { true, true, true, true };
+        private readonly bool[] _soundSpots = Enumerable.Repeat(true, EPSPresets.Spots.Length).ToArray();
         private bool _autoMode = true;
         private bool _legacy = true;
         private Vector2 _scroll;
@@ -140,7 +141,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
                     for (var i = 0; i < EPSPresets.Spots.Length; i++)
                     {
                         if (!_spots[i]) continue;
-                        _soundSpots[i] = GUILayout.Toggle(_soundSpots[i], EPSPresets.SpotLabel(EPSPresets.Spots[i]), GUILayout.Width(64));
+                        _soundSpots[i] = GUILayout.Toggle(_soundSpots[i], EPSPresets.SpotLabel(EPSPresets.Spots[i]), GUILayout.MinWidth(44));
                     }
                     GUILayout.FlexibleSpace();
                     EditorGUILayout.EndHorizontal();
@@ -194,7 +195,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
         }
 
         /// <summary>
-        /// アバターにソケットを入れる（すでにあるものは位置だけ合わせ直す）。spots と soundSpots は 口・胸・前穴・後穴 の順。
+        /// アバターにソケットを入れる（すでにあるものは位置だけ合わせ直す）。spots と soundSpots は 口・胸・前穴・後穴・右手・左手 の順。
         /// soundSpots は、その部位に水音（EPS Sound）を付けるかどうか。preset が null のときは、骨の位置から推定する。
         /// </summary>
         internal static string AddSockets(GameObject avatar, AvatarPreset preset, bool[] spots, bool[] soundSpots, bool autoMode, bool legacy)
@@ -211,19 +212,31 @@ namespace DeepBlue.EasyPlugSocket.Editor
             var settings = root.GetComponent<EPSSettings>();
             if (settings == null) settings = Undo.AddComponent<EPSSettings>(root.gameObject);
             Undo.RecordObject(settings, "EPS セットアップ");
-            settings.autoModeAvailable = autoMode;
-            settings.legacyAvailable = legacy;
+            using (var serializedSettings = new SerializedObject(settings))
+            {
+                serializedSettings.FindProperty(nameof(EPSSettings.autoModeAvailable)).boolValue = autoMode;
+                serializedSettings.FindProperty(nameof(EPSSettings.legacyAvailable)).boolValue = legacy;
+                serializedSettings.ApplyModifiedProperties();
+            }
 
             var added = new List<string>();
             var moved = new List<string>();
-            for (var i = 0; i < EPSPresets.Spots.Length; i++)
+            var withSound = new List<string>();
+            var missingBones = new List<string>();
+            for (var i = 0; i < EPSPresets.Spots.Length && i < spots.Length; i++)
             {
                 if (!spots[i]) continue;
                 var kind = EPSPresets.Spots[i];
-                if (!EPSPresets.Resolve(avatar, preset, kind, out var position, out var rotation)) continue;
-                var bone = animator.GetBoneTransform(EPSPresets.SpotBone(kind));
-                if (bone == null && kind == EPSSocketKind.Chest) bone = animator.GetBoneTransform(HumanBodyBones.Spine);
-                if (bone == null) continue;
+                var boneReference = EPSPresets.SpotBone(kind);
+                if (kind == EPSSocketKind.Chest && animator.GetBoneTransform(boneReference) == null)
+                    boneReference = HumanBodyBones.Spine;
+                var label = EPSPresets.SpotLabel(kind);
+                if (animator.GetBoneTransform(boneReference) == null ||
+                    !EPSPresets.Resolve(avatar, preset, kind, out var position, out var rotation))
+                {
+                    missingBones.Add(label);
+                    continue;
+                }
 
                 var id = EPSPresets.SpotId(kind);
                 var existing = root.Find(id);
@@ -232,13 +245,15 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 {
                     socketObject = existing.gameObject;
                     Undo.RecordObject(socketObject.transform, "EPS セットアップ");
-                    moved.Add(EPSPresets.SpotLabel(kind));
+                    moved.Add(label);
                     // 以前の版が付けた名前（「前」「後ろ」）は、いまの表記（「前穴」「後穴」）に直す
                     var old = socketObject.GetComponent<EPSSocket>();
                     if (old != null && EPSSocket.IsOldDefaultName(old.kind, old.displayName))
                     {
                         Undo.RecordObject(old, "EPS セットアップ");
-                        old.displayName = EPSPresets.SpotLabel(kind);
+                        using var serializedSocket = new SerializedObject(old);
+                        serializedSocket.FindProperty(nameof(EPSSocket.displayName)).stringValue = label;
+                        serializedSocket.ApplyModifiedProperties();
                     }
                 }
                 else
@@ -246,42 +261,47 @@ namespace DeepBlue.EasyPlugSocket.Editor
                     socketObject = new GameObject(id);
                     Undo.RegisterCreatedObjectUndo(socketObject, "EPS セットアップ");
                     socketObject.transform.SetParent(root, false);
-                    added.Add(EPSPresets.SpotLabel(kind));
+                    added.Add(label);
                 }
                 socketObject.transform.SetPositionAndRotation(position, rotation);
 
                 var proxy = socketObject.GetComponent<ModularAvatarBoneProxy>();
                 if (proxy == null) proxy = Undo.AddComponent<ModularAvatarBoneProxy>(socketObject);
                 Undo.RecordObject(proxy, "EPS セットアップ");
-                proxy.target = bone;
-                proxy.attachmentMode = BoneProxyAttachmentMode.AsChildKeepWorldPose;
+                using (var serializedProxy = new SerializedObject(proxy))
+                {
+                    serializedProxy.FindProperty(nameof(ModularAvatarBoneProxy.boneReference)).intValue = (int)boneReference;
+                    serializedProxy.FindProperty(nameof(ModularAvatarBoneProxy.subPath)).stringValue = "";
+                    serializedProxy.FindProperty(nameof(ModularAvatarBoneProxy.attachmentMode)).intValue =
+                        (int)BoneProxyAttachmentMode.AsChildKeepWorldPose;
+                    serializedProxy.ApplyModifiedProperties();
+                }
+                proxy.ResolveReferences();
 
                 var socket = socketObject.GetComponent<EPSSocket>();
                 if (socket == null)
                 {
                     socket = Undo.AddComponent<EPSSocket>(socketObject);
-                    socket.displayName = EPSPresets.SpotLabel(kind);
-                    socket.parameterId = id;
-                    socket.kind = kind;
-                    socket.shape = EPSSocketShape.Auto;
+                    Undo.RecordObject(socket, "EPS セットアップ");
+                    using var serializedSocket = new SerializedObject(socket);
+                    serializedSocket.FindProperty(nameof(EPSSocket.displayName)).stringValue = label;
+                    serializedSocket.FindProperty(nameof(EPSSocket.parameterId)).stringValue = id;
+                    serializedSocket.FindProperty(nameof(EPSSocket.kind)).intValue = (int)kind;
+                    serializedSocket.ApplyModifiedProperties();
                 }
 
                 var addSound = soundSpots != null && i < soundSpots.Length && soundSpots[i];
                 var sound = socketObject.GetComponent<EPSSound>();
                 if (addSound && sound == null) Undo.AddComponent<EPSSound>(socketObject);
                 else if (!addSound && sound != null) Undo.DestroyObjectImmediate(sound);
-                EditorUtility.SetDirty(socketObject);
+                if (addSound) withSound.Add(label);
             }
 
             var presetName = preset != null ? "プリセット「" + preset.name + "」" : "骨の位置からの推定";
             Selection.activeGameObject = root.gameObject;
             SceneView.RepaintAll();
-            var withSound = new List<string>();
-            for (var i = 0; i < EPSPresets.Spots.Length; i++)
-            {
-                if (spots[i] && soundSpots != null && i < soundSpots.Length && soundSpots[i]) withSound.Add(EPSPresets.SpotLabel(EPSPresets.Spots[i]));
-            }
-            return presetName + "で配置しました。"
+            return (added.Count + moved.Count > 0 ? presetName + "で配置しました。" : "配置できる部位がありませんでした。")
+                   + (missingBones.Count > 0 ? " ボーンが見つからない部位：" + string.Join("・", missingBones) + "。" : "")
                    + (added.Count > 0 ? " 追加：" + string.Join("・", added) + "。" : "")
                    + (moved.Count > 0 ? " 位置を合わせ直し：" + string.Join("・", moved) + "。" : "")
                    + (withSound.Count > 0 ? " 水音：" + string.Join("・", withSound) + "。" : " 水音：なし。")
@@ -289,3 +309,4 @@ namespace DeepBlue.EasyPlugSocket.Editor
         }
     }
 }
+#endif

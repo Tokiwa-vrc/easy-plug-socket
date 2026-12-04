@@ -19,6 +19,8 @@ namespace DeepBlue.EasyPlugSocket
         [InspectorName("後穴")] Back = 3,
         [InspectorName("手")] Hand = 4,
         [InspectorName("その他")] Other = 5,
+        [InspectorName("右手")] RightHand = 6,
+        [InspectorName("左手")] LeftHand = 7,
     }
 
     /// <summary>ソケットの形。</summary>

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 // Easy Plug Socket (EPS)
 // SPDX-License-Identifier: MIT
 
@@ -26,7 +27,9 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 case EPSSocketKind.Chest: file = "EPS Sound Chest.asset"; break;
                 case EPSSocketKind.Front: file = "EPS Sound Front.asset"; break;
                 case EPSSocketKind.Back: file = "EPS Sound Back.asset"; break;
-                case EPSSocketKind.Hand: file = "EPS Sound Hand.asset"; break;
+                case EPSSocketKind.Hand:
+                case EPSSocketKind.RightHand:
+                case EPSSocketKind.LeftHand: file = "EPS Sound Hand.asset"; break;
                 default: file = "EPS Sound Other.asset"; break;
             }
             return AssetDatabase.LoadAssetAtPath<EPSSoundSet>(SoundSetFolder + file);
@@ -534,3 +537,4 @@ namespace DeepBlue.EasyPlugSocket.Editor
         }
     }
 }
+#endif

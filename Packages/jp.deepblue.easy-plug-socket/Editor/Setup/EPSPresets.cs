@@ -63,6 +63,10 @@ namespace DeepBlue.EasyPlugSocket.Editor
         private const float FrontPitch = 90f;
         private const float BackPitch = 100f;
 
+        // Shinano の調整済みソケットを右手ボーンのローカル座標で記録した共通の初期値。
+        private static readonly Vector3 RightHandLocalPosition = new Vector3(-0.00613216963f, 0.05167708f, -0.03631482f);
+        private static readonly Quaternion RightHandLocalRotation = new Quaternion(2.92525988e-6f, 0.7285587f, -2.87502371e-6f, 0.684983432f);
+
         private static AvatarPreset P(string name, string[] keywords,
             float mouthY, float mouthZ, float mouthPitch,
             float chestY, float chestZ, float frontY, float frontZ, float backY, float backZ)
@@ -252,6 +256,11 @@ namespace DeepBlue.EasyPlugSocket.Editor
                     if (hand == null) return false;
                     worldPosition = hand.position;
                     worldRotation = hand.rotation;
+                    if (kind == EPSSocketKind.RightHand)
+                    {
+                        worldPosition = hand.TransformPoint(RightHandLocalPosition);
+                        worldRotation = hand.rotation * RightHandLocalRotation;
+                    }
                     return true;
                 }
                 case EPSSocketKind.Front:

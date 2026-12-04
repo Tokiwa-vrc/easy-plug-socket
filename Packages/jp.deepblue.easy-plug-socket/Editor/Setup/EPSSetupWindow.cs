@@ -131,24 +131,23 @@ namespace DeepBlue.EasyPlugSocket.Editor
             // ---- ③ 追加する機能 ----
             EPSGui.Header("③ 追加する機能");
             _addSound = EditorGUILayout.ToggleLeft(new GUIContent("水音を付ける", "抜き差しの動きに合わせて音を鳴らします（EPS Sound）。"), _addSound);
-            if (_addSound)
+            using (new EditorGUI.DisabledScope(!_addSound))
             {
-                EditorGUI.indentLevel++;
-                if (_spots.Any(x => x))
+                const int spotsPerRow = 3;
+                for (var rowStart = 0; rowStart < EPSPresets.Spots.Length; rowStart += spotsPerRow)
                 {
                     EditorGUILayout.BeginHorizontal();
                     GUILayout.Space(18);
-                    for (var i = 0; i < EPSPresets.Spots.Length; i++)
+                    var rowEnd = Mathf.Min(rowStart + spotsPerRow, EPSPresets.Spots.Length);
+                    for (var i = rowStart; i < rowEnd; i++)
                     {
-                        if (!_spots[i]) continue;
-                        _soundSpots[i] = GUILayout.Toggle(_soundSpots[i], EPSPresets.SpotLabel(EPSPresets.Spots[i]), GUILayout.MinWidth(44));
+                        _soundSpots[i] = GUILayout.Toggle(_soundSpots[i], EPSPresets.SpotLabel(EPSPresets.Spots[i]), GUILayout.Width(64));
                     }
                     GUILayout.FlexibleSpace();
                     EditorGUILayout.EndHorizontal();
-                    EditorGUILayout.LabelField("水音が要らない部位は、チェックを外します。", EditorStyles.miniLabel);
                 }
-                EditorGUI.indentLevel--;
             }
+            EditorGUILayout.LabelField("② で選んだ部位に水音の設定が適用されます。", EditorStyles.miniLabel);
             _autoMode = EditorGUILayout.ToggleLeft(new GUIContent("部位の自動切り替えを付ける", "メニューに「自動」を足します。オンのあいだ、プラグが近づいた部位のソケットを自動でオンにします。"), _autoMode);
             _legacy = EditorGUILayout.ToggleLeft(new GUIContent("旧方式のプラグに対応する", "SPS1/2・TPS・DPS のプラグ向けにライトを付けます。ライトが付くので Performance Rank が下がります。"), _legacy);
 

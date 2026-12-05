@@ -1,7 +1,7 @@
 {
   "name": "jp.deepblue.easy-plug-socket",
   "displayName": "Easy Plug Socket",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "unity": "2022.3",
   "description": "Modular Avatar で簡単にセットアップできる、オープンソースの Plug / Socket ギミック（EPS）。VRCFury の SPS と VRChat 内で連動します。",
   "license": "MIT",

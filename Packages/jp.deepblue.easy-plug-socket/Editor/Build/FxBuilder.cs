@@ -47,6 +47,19 @@ namespace DeepBlue.EasyPlugSocket.Editor
             controller.AddParameter(new AnimatorControllerParameter { name = name, type = AnimatorControllerParameterType.Bool, defaultBool = def });
         }
 
+        /// <summary>作ってあるパラメーターの初期値を変える（音の層のように、先に仮の初期値で作るもの向け）。</summary>
+        public void SetBoolDefault(string name, bool def)
+        {
+            var ps = controller.parameters;
+            for (var i = 0; i < ps.Length; i++)
+            {
+                if (ps[i].name != name) continue;
+                ps[i].defaultBool = def;
+                controller.parameters = ps;
+                return;
+            }
+        }
+
         public AnimatorStateMachine Layer(string name)
         {
             var sm = new AnimatorStateMachine { name = name, hideFlags = HideFlags.HideInHierarchy };

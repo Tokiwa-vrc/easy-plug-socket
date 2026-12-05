@@ -22,7 +22,7 @@ namespace DeepBlue.EasyPlugSocket
         [Tooltip("メニューを足す先。空のときはメニューの一番上に足します。")]
         public VRCExpressionsMenu installTarget;
 
-        [Tooltip("オンのとき、メニューの状態をアバターに保存します。")]
+        [Tooltip("オンのとき、ソケット・自動・デュアル・旧方式対応のオン・オフをアバターに保存します（音は「音」の欄で決めます）。")]
         public bool saveState = false;
 
         [Tooltip("メニューに「自動」を足します（プラグが近づいたソケットを自動でオンにします）。")]
@@ -42,5 +42,11 @@ namespace DeepBlue.EasyPlugSocket
 
         [Tooltip("アバターを読み込んだときに「デュアル」をオンにします。")]
         public bool dualModeDefault = false;
+
+        [Tooltip("アバターを読み込んだときに「音」をオンにします。")]
+        public bool soundDefault = true;
+
+        [Tooltip("「音」のオン・オフを保存します（アバターを替えても、前のオン・オフのままになります）。")]
+        public bool soundSaved = true;
     }
 }

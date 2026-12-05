@@ -86,7 +86,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
         {
             serializedObject.Update();
             EPSGui.Logo();
-            EditorGUILayout.HelpBox("ソケット（受ける側）です。このオブジェクトの位置が入口（シーンの紫の輪）です。黄緑の矢印が、プラグの入ってくる向きです（+Z が外向きなので、矢印は -Z を向きます）。", MessageType.None);
+            EPSGui.Note("ソケット（受ける側）です。このオブジェクトの位置が入口（シーンの紫の輪）です。黄緑の矢印が、プラグの入ってくる向きです（+Z が外向きなので、矢印は -Z を向きます）。", MessageType.None);
 
             EPSGui.Prop(serializedObject, "displayName", "メニューに出る名前", "空のときはオブジェクトの名前を使います。");
             EPSGui.Prop(serializedObject, "kind", "場所の種類", "音の種類と、形の自動判定に使います。");
@@ -97,6 +97,11 @@ namespace DeepBlue.EasyPlugSocket.Editor
             using (new EditorGUI.DisabledScope(!serializedObject.FindProperty("addMenuToggle").boolValue))
             {
                 EPSGui.Prop(serializedObject, "defaultOn", "最初からオンにする");
+                if (targets.Length == 1)
+                {
+                    var note = DefaultOnNote((EPSSocket)target);
+                    if (note != null) EPSGui.Note(note, MessageType.Warning);
+                }
                 EPSGui.Prop(serializedObject, "autoMode", "自動モードの対象にする", "「自動」がオンのあいだ、プラグが近づくと自動でオンになります。");
                 EPSGui.Prop(serializedObject, "menuIcon", "メニューのアイコン");
             }
@@ -121,7 +126,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
 
                 if (!EPSGui.UniformScale(socket.transform, out var offender))
                 {
-                    EditorGUILayout.HelpBox("「" + offender + "」の Scale が X・Y・Z で違っています。大きさがずれるので、同じ値にしてください。", MessageType.Warning);
+                    EPSGui.Note("「" + offender + "」の Scale が X・Y・Z で違っています。大きさがずれるので、同じ値にしてください。", MessageType.Warning);
                 }
                 if (socket.GetComponent<EPSSound>() == null)
                 {
@@ -129,6 +134,27 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 }
             }
             serializedObject.ApplyModifiedProperties();
+        }
+
+        /// <summary>
+        /// 「最初からオンにする」のソケットが 2 つ以上あっても、旧方式対応が最初からオンでデュアルが最初からオフなら、
+        /// 読み込んだ直後に並びの先頭の 1 つだけが残る（EPS Exclusive の層）。そのときに出す注意。
+        /// </summary>
+        private static string DefaultOnNote(EPSSocket socket)
+        {
+            if (!socket.addMenuToggle || !socket.defaultOn) return null;
+            var root = socket.GetComponentInParent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>(true);
+            if (root == null) return null;
+            var settings = root.GetComponentInChildren<EPSSettings>(true);
+            var legacyOn = settings == null || (settings.legacyAvailable && settings.legacyDefault);
+            var dualOn = settings != null && settings.dualModeAvailable && settings.dualModeDefault;
+            if (!legacyOn || dualOn) return null;
+            var sockets = EPSNames.GetSocketParameters(root.gameObject).Select(p => p.Key).ToList();
+            if (!sockets.Any(s => s.allowOthers)) return null;
+            var ons = sockets.Where(s => s.addMenuToggle && s.defaultOn).ToList();
+            if (ons.Count < 2) return null;
+            return "「最初からオンにする」のソケットが " + ons.Count + " 個あります。旧方式対応がオンのあいだはソケットが 1 つずつしか有効にならないため、"
+                   + "読み込んだときにオンになるのは「" + ons[0].MenuName + "」だけです。同時にオンにするには、EPS Settings の「デュアルモード」の「最初からオンにする」を付けてください。";
         }
 
         private void OnSceneGUI()
@@ -162,7 +188,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             serializedObject.Update();
             EPSGui.Logo();
             var plug = (EPSPlug)target;
-            EditorGUILayout.HelpBox("プラグ（差し込む側）です。このオブジェクトの位置が根元、青い線（+Z）が先端の向きです。", MessageType.None);
+            EPSGui.Note("プラグ（差し込む側）です。このオブジェクトの位置が根元、青い線（+Z）が先端の向きです。", MessageType.None);
 
             EPSGui.Header("メッシュ");
             EPSGui.Prop(serializedObject, "autoRenderers", "メッシュを自動で探す", "このオブジェクトの下にあるメッシュを使います。");
@@ -190,7 +216,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 }
                 else
                 {
-                    EditorGUILayout.HelpBox("メッシュが見つからないか、先端（+Z）の側に頂点がありません。向きを確かめてください。", MessageType.Warning);
+                    EPSGui.Note("メッシュが見つからないか、先端（+Z）の側に頂点がありません。向きを確かめてください。", MessageType.Warning);
                 }
             }
             else
@@ -221,7 +247,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
 
             if (!EPSGui.UniformScale(plug.transform, out var offender))
             {
-                EditorGUILayout.HelpBox("「" + offender + "」の Scale が X・Y・Z で違っています。曲がり方がずれるので、同じ値にしてください。", MessageType.Warning);
+                EPSGui.Note("「" + offender + "」の Scale が X・Y・Z で違っています。曲がり方がずれるので、同じ値にしてください。", MessageType.Warning);
             }
 
             EPSGui.Header("シェーダーの対応");
@@ -240,8 +266,8 @@ namespace DeepBlue.EasyPlugSocket.Editor
             }
             foreach (var pair in _status)
             {
-                if (pair.Value == null) EditorGUILayout.HelpBox(pair.Key.name + "：対応できます", MessageType.Info);
-                else EditorGUILayout.HelpBox(pair.Key.name + "：曲げられません（Contact は動きます）。" + pair.Value, MessageType.Warning);
+                if (pair.Value == null) EPSGui.Note(pair.Key.name + "：対応できます", MessageType.Info);
+                else EPSGui.Note(pair.Key.name + "：曲げられません（Contact は動きます）。" + pair.Value, MessageType.Warning);
             }
             serializedObject.ApplyModifiedProperties();
         }
@@ -256,14 +282,14 @@ namespace DeepBlue.EasyPlugSocket.Editor
             EPSGui.Logo();
             var sound = (EPSSound)target;
             var socket = sound.GetComponent<EPSSocket>();
-            EditorGUILayout.HelpBox("ソケットに音を付けます。入れる動き・抜く動きが始まるたびに、そのときの強さに合った音を 1 つ鳴らします。"
+            EPSGui.Note("ソケットに音を付けます。入れる動き・抜く動きが始まるたびに、そのときの強さに合った音を 1 つ鳴らします。"
                                     + "速い動きで奥まで入って止まると「当たった音」、完全に抜けると「抜けた音」が鳴ります。", MessageType.None);
 
             EPSGui.Prop(serializedObject, "soundSet", "音のセット", "空のときは、場所の種類に合った同梱のセットを使います。");
             var set = sound.soundSet != null ? sound.soundSet : (socket != null ? EPSBuilder.DefaultSoundSet(socket.kind) : null);
             if (set == null)
             {
-                EditorGUILayout.HelpBox("音のセットが見つかりません。", MessageType.Warning);
+                EPSGui.Note("音のセットが見つかりません。", MessageType.Warning);
             }
             else
             {
@@ -271,7 +297,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 EditorGUILayout.LabelField("使うセット", set.name + "（音声 " + count + " 個）");
                 if (count == 0)
                 {
-                    EditorGUILayout.HelpBox("このセットには音声ファイルが入っていません。入れるまで音は鳴りません。", MessageType.Warning);
+                    EPSGui.Note("このセットには音声ファイルが入っていません。入れるまで音は鳴りません。", MessageType.Warning);
                 }
                 if (GUILayout.Button("セットを開く")) Selection.activeObject = set;
             }
@@ -281,7 +307,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             EPSGui.Prop(serializedObject, "maxDistance", "聞こえる距離（m）");
 
             EPSGui.Header("強さの段");
-            EditorGUILayout.HelpBox("プラグが半分より浅いあいだは「浅め」。半分以上入っているときは、動きの速さで「普通目」→「やや激し目」→「かなり激し目」になります。", MessageType.None);
+            EPSGui.Note("プラグが半分より浅いあいだは「浅め」。半分以上入っているときは、動きの速さで「普通目」→「やや激し目」→「かなり激し目」になります。", MessageType.None);
             EPSGui.Prop(serializedObject, "fastThreshold", "「やや激し目」になる速さ（m/s）");
             EPSGui.Prop(serializedObject, "hardThreshold", "「かなり激し目」になる速さ（m/s）");
 
@@ -289,7 +315,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             EPSGui.Prop(serializedObject, "hitOnlyWhenDeep", "半分以上入っているときだけ鳴らす", "当たった音は、「やや激し目」以上の速さで入れて止まったときに鳴ります。");
 
             EPSGui.Header("手で触れたときの音");
-            EditorGUILayout.HelpBox("手（自分の手・ほかの人の手）で入口に触れるたび、触れたまま動かすたびに、「浅め」の音を 1 つ鳴らします。"
+            EPSGui.Note("手（自分の手・ほかの人の手）で入口に触れるたび、触れたまま動かすたびに、「浅め」の音を 1 つ鳴らします。"
                                     + "ソケットがオフでも、メニューの「音」がオンなら鳴ります。プラグが入口を通っているあいだは鳴りません。", MessageType.None);
             EPSGui.Prop(serializedObject, "handTouch", "手で触れたとき", "「自動」は、場所の種類が前穴のソケットだけ鳴らします。");
             if (socket != null)
@@ -311,7 +337,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
         {
             serializedObject.Update();
             EPSGui.Logo();
-            EditorGUILayout.HelpBox("強さの段ごとに音声ファイルを並べます。同じ枠の中から、毎回ちがう 1 つが選ばれます。"
+            EPSGui.Note("強さの段ごとに音声ファイルを並べます。同じ枠の中から、毎回ちがう 1 つが選ばれます。"
                                     + "空の段は、近い段の音で埋められます。全部が空のセットは鳴りません。", MessageType.None);
 
             EPSGui.Header("浅め（プラグが半分より浅いあいだ）");
@@ -344,13 +370,15 @@ namespace DeepBlue.EasyPlugSocket.Editor
         {
             serializedObject.Update();
             EPSGui.Logo();
-            EditorGUILayout.HelpBox("アバター全体の設定です。アバターの中に 1 つだけ置きます。", MessageType.None);
+            EPSGui.Note("アバター全体の設定です。アバターの中に 1 つだけ置きます。", MessageType.None);
 
             EPSGui.Header("メニュー");
             EPSGui.Prop(serializedObject, "menuName", "メニューの名前");
             EPSGui.Prop(serializedObject, "menuIcon", "メニューのアイコン", "空のときは、同梱の EPS のアイコンを使います。");
             EPSGui.Prop(serializedObject, "installTarget", "メニューを足す先", "空のときは、メニューの一番上に足します。");
-            EPSGui.Prop(serializedObject, "saveState", "メニューの状態を保存する");
+            EPSGui.Prop(serializedObject, "saveState", "メニューの状態を保存する", "ソケット・自動・デュアル・旧方式対応のオン・オフを保存します。音は「音」の欄で決めます。");
+            if (serializedObject.FindProperty("saveState").boolValue)
+                EPSGui.Note("保存がオンのあいだは、VRChat が前回の状態を使います。「最初からオンにする」が効くのは、そのアバターを初めて使うときと、アバターをリセットしたときです。", MessageType.Info);
 
             EPSGui.Header("自動モード");
             EPSGui.Prop(serializedObject, "autoModeAvailable", "メニューに「自動」を足す", "オンのあいだ、プラグが近づいたソケットが自動で有効になります。");
@@ -374,15 +402,24 @@ namespace DeepBlue.EasyPlugSocket.Editor
             }
             if (serializedObject.FindProperty("legacyAvailable").boolValue)
             {
-                EditorGUILayout.HelpBox("ライトが付くので、アバターの Performance Rank が下がります。旧方式がオンのあいだは、ソケットは 1 つずつ有効になります（デュアルがオンのときを除く）。", MessageType.Info);
+                EPSGui.Note("ライトが付くので、アバターの Performance Rank が下がります。旧方式がオンのあいだは、ソケットは 1 つずつ有効になります（デュアルがオンのときを除く）。", MessageType.Info);
             }
 
             var settings = (EPSSettings)target;
             var root = settings.GetComponentInParent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>();
+
+            EPSGui.Header("音");
+            EPSGui.Prop(serializedObject, "soundDefault", "最初からオンにする");
+            EPSGui.Prop(serializedObject, "soundSaved", "オン・オフを保存する", "アバターを替えても、前のオン・オフのままになります。");
+            if (serializedObject.FindProperty("soundSaved").boolValue)
+                EPSGui.Note("保存がオンのあいだは、VRChat が前回のオン・オフを使います。「最初からオンにする」が効くのは、そのアバターを初めて使うときと、アバターをリセットしたときです。", MessageType.Info);
+            if (root != null && root.GetComponentsInChildren<EPSSound>(true).Length == 0)
+                EPSGui.Note("水音（EPS Sound）を付けたソケットがあるときだけ、メニューに「音」が出ます。", MessageType.None);
+            EditorGUILayout.Space();
             if (root != null)
             {
                 var count = root.GetComponentsInChildren<EPSSettings>(true).Length;
-                if (count > 1) EditorGUILayout.HelpBox("EPS Settings がアバターの中に " + count + " 個あります。1 つにしてください。", MessageType.Warning);
+                if (count > 1) EPSGui.Note("EPS Settings がアバターの中に " + count + " 個あります。1 つにしてください。", MessageType.Warning);
             }
             if (GUILayout.Button("セットアップ画面を開く")) EPSSetupWindow.Open();
             serializedObject.ApplyModifiedProperties();

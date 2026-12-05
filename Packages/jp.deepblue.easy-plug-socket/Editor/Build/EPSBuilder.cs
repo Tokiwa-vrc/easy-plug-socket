@@ -175,7 +175,14 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 BuildDepthBlendShapes(ctx, s, avatarRoot, generated.transform);
                 if (BuildSound(ctx, fx, s, avatarRoot)) anySound = true;
             }
-            if (anySound) fx.Bool(EPSNames.SoundParameter, true);
+            var soundDefault = settings == null || settings.soundDefault;
+            var soundSaved = settings == null || settings.soundSaved;
+            if (anySound)
+            {
+                // 音の層は先に「オン」で作っているので、ここで設定の初期値に合わせる
+                fx.Bool(EPSNames.SoundParameter, soundDefault);
+                fx.SetBoolDefault(EPSNames.SoundParameter, soundDefault);
+            }
 
             // ---- プラグ ----
             var plugIndex = 0;
@@ -197,7 +204,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             if (anyAuto) parameters.parameters.Add(BoolParameter(EPSNames.AutoParameter, settings != null && settings.autoModeDefault, saved, true));
             if (anyDual) parameters.parameters.Add(BoolParameter(EPSNames.DualParameter, dualDefault, saved, true));
             if (anyLegacy) parameters.parameters.Add(BoolParameter(EPSNames.LegacyParameter, settings == null || settings.legacyDefault, saved, false));
-            if (anySound) parameters.parameters.Add(BoolParameter(EPSNames.SoundParameter, true, saved, false));
+            if (anySound) parameters.parameters.Add(BoolParameter(EPSNames.SoundParameter, soundDefault, soundSaved, false));
 
             if (fx.HasLayers)
             {
@@ -802,7 +809,8 @@ namespace DeepBlue.EasyPlugSocket.Editor
             if (anyDual) AddToggle(menuObj.transform, "デュアル", EPSNames.DualParameter, null, saved, settings != null && settings.dualModeDefault, false);
             foreach (var s in toggles) AddToggle(menuObj.transform, s.menuName, s.parameter, s.component.menuIcon, saved, s.component.defaultOn, true);
             if (anyLegacy) AddToggle(menuObj.transform, "旧方式対応", EPSNames.LegacyParameter, null, saved, settings == null || settings.legacyDefault, true);
-            if (anySound) AddToggle(menuObj.transform, "音", EPSNames.SoundParameter, null, saved, true, true);
+            if (anySound) AddToggle(menuObj.transform, "音", EPSNames.SoundParameter, null,
+                settings == null || settings.soundSaved, settings == null || settings.soundDefault, true);
         }
 
         private static void AddToggle(Transform parent, string label, string parameter, Texture2D icon, bool saved, bool isDefault, bool synced)

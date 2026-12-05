@@ -426,6 +426,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             }
 
             // 深さを測る箱（ブレンドシェイプを使うときだけ）
+            WarnInvalidDepthBlendShapes(socket, b.menuName);
             if (socket.depthBlendShapes != null && socket.depthBlendShapes.Any(IsValid))
             {
                 if (socket.allowOthers)
@@ -464,6 +465,29 @@ namespace DeepBlue.EasyPlugSocket.Editor
                     UnityEngine.Object.DestroyImmediate(b.autoRoot);
                     b.autoRoot = null;
                 }
+            }
+        }
+
+        /// <summary>
+        /// 深さのブレンドシェイプで、使えない行の理由をコンソールに出す（これまでは何も言わずに外していた）。
+        /// 何も入れていない行（足しただけの行）は黙って外す。
+        /// </summary>
+        private static void WarnInvalidDepthBlendShapes(EPSSocket socket, string socketName)
+        {
+            if (socket.depthBlendShapes == null) return;
+            for (var i = 0; i < socket.depthBlendShapes.Count; i++)
+            {
+                var s = socket.depthBlendShapes[i];
+                if (s == null || IsValid(s)) continue;
+                var hasName = !string.IsNullOrEmpty(s.blendShape);
+                if (s.renderer == null && !hasName) continue;
+                string reason;
+                if (s.renderer == null) reason = "メッシュが空です";
+                else if (s.renderer.sharedMesh == null) reason = "メッシュ「" + s.renderer.name + "」にメッシュのデータがありません";
+                else if (!hasName) reason = "ブレンドシェイプが選ばれていません";
+                else reason = "「" + s.blendShape + "」は、メッシュ「" + s.renderer.name + "」にありません（大文字・小文字や空白も区別します）";
+                Debug.LogWarning("[EPS] ソケット「" + socketName + "」の深さのブレンドシェイプ " + (i + 1) + "：" + reason
+                                 + "。この行は使われません。EPS Socket の Inspector で選び直してください。", socket);
             }
         }
 

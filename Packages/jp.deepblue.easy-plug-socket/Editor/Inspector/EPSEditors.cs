@@ -111,7 +111,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             EPSGui.Prop(serializedObject, "allowSelf", "自分のプラグ", "腰に付いたソケットは、腰に付いた自分のプラグには反応しません。");
 
             EPSGui.Header("深さに合わせて動かすブレンドシェイプ");
-            EPSGui.Prop(serializedObject, "depthBlendShapes", "ブレンドシェイプ", "プラグの深さ（メートル）に合わせて値を動かします。");
+            DrawDepthBlendShapes();
 
             EPSGui.Header("ほかのギミックから使う名前");
             EPSGui.Prop(serializedObject, "parameterId", "パラメーターの ID", "英数字。アバターの中で重ならないようにします。");
@@ -134,6 +134,108 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 }
             }
             serializedObject.ApplyModifiedProperties();
+        }
+
+        /// <summary>
+        /// 深さに合わせて動かすブレンドシェイプの欄。メッシュを選ぶと、そのメッシュのブレンドシェイプを一覧から選べる。
+        /// 名前がメッシュに無いときや、深さの範囲がおかしいときは、その場で注意を出す（組み立てでは使われない行になるため）。
+        /// </summary>
+        private void DrawDepthBlendShapes()
+        {
+            var list = serializedObject.FindProperty("depthBlendShapes");
+            if (targets.Length > 1)
+            {
+                EPSGui.Prop(serializedObject, "depthBlendShapes", "ブレンドシェイプ");
+                return;
+            }
+            EPSGui.Note("プラグの先端が入口からどれだけ入ったか（メートル）に合わせて、ブレンドシェイプの値を動かします。"
+                        + "例：動き始める深さ 0.02・動き終わる深さ 0.1・値 0 → 100 なら、2 cm 入ったところから動き始め、10 cm で 100 になります。"
+                        + "深さは " + EPSTags.DepthRange.ToString("0.00") + " m まで測れます。ソケットがオンのあいだだけ動きます。");
+
+            for (var i = 0; i < list.arraySize; i++)
+            {
+                var e = list.GetArrayElementAtIndex(i);
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    EditorGUILayout.BeginHorizontal();
+                    EditorGUILayout.LabelField("ブレンドシェイプ " + (i + 1), EditorStyles.boldLabel);
+                    var remove = GUILayout.Button("削除", GUILayout.Width(60));
+                    EditorGUILayout.EndHorizontal();
+                    if (remove)
+                    {
+                        list.DeleteArrayElementAtIndex(i);
+                        break;
+                    }
+
+                    var rendererProp = e.FindPropertyRelative("renderer");
+                    EditorGUILayout.PropertyField(rendererProp, new GUIContent("メッシュ", "ブレンドシェイプを持つ Skinned Mesh Renderer（Body など）。"));
+                    var mesh = (rendererProp.objectReferenceValue as SkinnedMeshRenderer)?.sharedMesh;
+                    var nameProp = e.FindPropertyRelative("blendShape");
+                    var name = nameProp.stringValue;
+                    var label = new GUIContent("ブレンドシェイプ", "動かすブレンドシェイプ。メッシュの中から選びます。");
+                    if (mesh == null)
+                    {
+                        using (new EditorGUI.DisabledScope(true))
+                            EditorGUILayout.Popup(label, 0, new[] { new GUIContent(string.IsNullOrEmpty(name) ? "（先にメッシュを選んでください）" : name) });
+                    }
+                    else if (mesh.blendShapeCount == 0)
+                    {
+                        using (new EditorGUI.DisabledScope(true))
+                            EditorGUILayout.Popup(label, 0, new[] { new GUIContent("（このメッシュにはブレンドシェイプがありません）") });
+                    }
+                    else
+                    {
+                        var names = new string[mesh.blendShapeCount];
+                        for (var k = 0; k < names.Length; k++) names[k] = mesh.GetBlendShapeName(k);
+                        var index = System.Array.IndexOf(names, name);
+                        // 一覧の先頭は「未選択（または見つからない名前）」の行。名前の「/」は一覧で階層の区切りになるので、見た目だけ別の文字にする
+                        var options = new GUIContent[names.Length + 1];
+                        options[0] = new GUIContent(string.IsNullOrEmpty(name) ? "（選んでください）" : "「" + name + "」（見つかりません）");
+                        for (var k = 0; k < names.Length; k++) options[k + 1] = new GUIContent(names[k].Replace('/', '\u2215'));
+                        var picked = EditorGUILayout.Popup(label, index + 1, options);
+                        if (picked != index + 1 && picked > 0) nameProp.stringValue = names[picked - 1];
+                        if (index < 0 && !string.IsNullOrEmpty(name))
+                            EPSGui.Note("「" + name + "」は、このメッシュにありません。一覧から選び直してください（このままだと、この行は使われません）。", MessageType.Warning);
+                    }
+
+                    var startProp = e.FindPropertyRelative("startDepth");
+                    var endProp = e.FindPropertyRelative("endDepth");
+                    EditorGUILayout.PropertyField(startProp, new GUIContent("動き始める深さ（m）", "この深さまでは「始めの値」のままです。"));
+                    EditorGUILayout.PropertyField(endProp, new GUIContent("動き終わる深さ（m）", "この深さで「終わりの値」になります。"));
+                    if (startProp.floatValue < 0) startProp.floatValue = 0;
+                    if (endProp.floatValue < 0) endProp.floatValue = 0;
+                    EditorGUILayout.PropertyField(e.FindPropertyRelative("startValue"), new GUIContent("始めの値"));
+                    EditorGUILayout.PropertyField(e.FindPropertyRelative("endValue"), new GUIContent("終わりの値"));
+                    if (endProp.floatValue <= startProp.floatValue)
+                        EPSGui.Note("「動き終わる深さ」は、「動き始める深さ」より大きくしてください。", MessageType.Warning);
+                    else if (endProp.floatValue > EPSTags.DepthRange + 0.0001f)
+                        EPSGui.Note("深さは " + EPSTags.DepthRange.ToString("0.00") + " m までしか測れません。それより深い所は " + EPSTags.DepthRange.ToString("0.00") + " m として扱います。", MessageType.Info);
+                }
+            }
+
+            if (GUILayout.Button("＋ ブレンドシェイプを足す"))
+            {
+                var i = list.arraySize;
+                list.arraySize++;
+                var e = list.GetArrayElementAtIndex(i);
+                // 配列を伸ばすと前の行が写されるので、メッシュ以外は初期値に戻す。最初の 1 行は、アバターの「Body」を入れておく
+                if (i == 0) e.FindPropertyRelative("renderer").objectReferenceValue = GuessBody((EPSSocket)target);
+                e.FindPropertyRelative("blendShape").stringValue = "";
+                e.FindPropertyRelative("startDepth").floatValue = 0f;
+                e.FindPropertyRelative("endDepth").floatValue = 0.1f;
+                e.FindPropertyRelative("startValue").floatValue = 0f;
+                e.FindPropertyRelative("endValue").floatValue = 100f;
+            }
+        }
+
+        /// <summary>アバターの中の、名前が「Body」でブレンドシェイプを持つメッシュ。無ければ null。</summary>
+        private static SkinnedMeshRenderer GuessBody(EPSSocket socket)
+        {
+            var root = socket.GetComponentInParent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>(true);
+            if (root == null) return null;
+            return root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                .FirstOrDefault(r => r.sharedMesh != null && r.sharedMesh.blendShapeCount > 0
+                                     && string.Equals(r.gameObject.name, "Body", System.StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>

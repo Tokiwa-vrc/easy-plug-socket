@@ -7,7 +7,7 @@ Modular Avatar で簡単にセットアップできる、オープンソース�
 VRCFury の SPS と同じ取り決めを使うので、VRChat の中で SPS を使っている人とも相互に動きます。
 
 - VRCFury は要りません（Modular Avatar と NDMF で動きます）。
-- セットアップ画面でアバターを選ぶだけで、ソケットが位置合わせ済みで入ります（33 体分のプリセット）。
+- セットアップ画面でアバターを選ぶだけで、ソケットが位置合わせ済みで入ります（34 体分のプリセット）。
 - lilToon など、ほとんどのシェーダーのプラグを曲げられます（シェーダーの写しに変形の処理を差し込みます。対応できないシェーダーは、EPS Plug の「シェーダーの対応を確認する」で理由が出ます）。
 - 音（EPS Sound）は別の部品です。付けなくても Plug / Socket は動きます。場所（口・胸・前穴・後穴・手）ごとの音が最初から入っています。
 
@@ -65,12 +65,12 @@ BOOTH の zip の「文書」フォルダーか、[GitHub](https://github.com/To
    ずれていたら、ヒエラルキーの「EPS」の下のソケットを選んで、移動・回転ツールで直します。
 7. そのままアップロードします。Contact・アニメーター・メニューは、アップロードのときに自動で作られます。
 
-#### 位置のプリセットがあるアバター（33 体）
+#### 位置のプリセットがあるアバター（34 体）
 
 名前は、セットアップ画面の「位置のプリセット」に出る名前です。ふだんはアバターやモデルのファイルの名前から自動で選ばれます。
 違うものが選ばれたときは、「位置のプリセット」で選び直してください。一覧にないアバターは、骨の位置から場所を推定します。
 
-Airi（愛莉）、Anon（あのん）、Aria、Chiffon（シフォン）、Chocolat（ショコラ）、Eyo（イヨ）、Ichigo（イチゴ）、Imeris（イメリス）、Karin（カリン）、Kikyo（桔梗）、Lasyusha（ラシューシャ）、Leefa（リーファ）、Lime（ライム）、Mafuyu（真冬）、Manuka（マヌカ）、Maya（舞夜）、Milfy（ミルフィ）、Milltina（ミルティナ）、Mizuki（瑞希）、Moe（萌）、Mophira（モフィラ）、Rindo（竜胆）、RunaRobotic（ルナ）、Rurune（ルルネ）、Selestia（セレスティア）、Shinano（しなの）、Shinra（森羅）、Sio（しお）、UltimateKissMa、Uruki（ウルキ）、Uzuki（卯月）、Velle（ヴェール）、Wolferia（ウルフェリア）
+Airi（愛莉）、Anon（あのん）、Aria、Binah（ビナア）、Chiffon（シフォン）、Chocolat（ショコラ）、Eyo（イヨ）、Ichigo（イチゴ）、Imeris（イメリス）、Karin（カリン）、Kikyo（桔梗）、Lasyusha（ラシューシャ）、Leefa（リーファ）、Lime（ライム）、Mafuyu（真冬）、Manuka（マヌカ）、Maya（舞夜）、Milfy（ミルフィ）、Milltina（ミルティナ）、Mizuki（瑞希）、Moe（萌）、Mophira（モフィラ）、Rindo（竜胆）、RunaRobotic（ルナ）、Rurune（ルルネ）、Selestia（セレスティア）、Shinano（しなの）、Shinra（森羅）、Sio（しお）、UltimateKissMa、Uruki（ウルキ）、Uzuki（卯月）、Velle（ヴェール）、Wolferia（ウルフェリア）
 
 ### プラグ（差し込む側）
 

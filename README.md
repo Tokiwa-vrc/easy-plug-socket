@@ -8,7 +8,7 @@ VRCFury の SPS と同じ取り決めを使うので、VRChat の中で SPS を�
 
 - 無料です。コードは MIT ライセンスで、改変も再配布もできます。
 - VRCFury は要りません（Modular Avatar と NDMF で動きます）。
-- セットアップ画面でアバターを選ぶだけで、ソケットが位置合わせ済みで入ります（33 体分のプリセット）。
+- セットアップ画面でアバターを選ぶだけで、ソケットが位置合わせ済みで入ります（34 体分のプリセット）。
 - lilToon など、ほとんどのシェーダーのプラグを曲げられます。
 - 動きの強さに合わせた音（EPS Sound）が入っています。
 
@@ -48,12 +48,12 @@ Unity のメニュー `Tools > Easy Plug Socket` から始めます。
 | [取り決め](Packages/jp.deepblue.easy-plug-socket/Documentation~/取り決め.md) | ほかのギミックから EPS を使う人向け（パラメーター・Contact のタグ） |
 | [更新履歴](Packages/jp.deepblue.easy-plug-socket/CHANGELOG.md) | 版ごとの変更 |
 
-## 位置のプリセットがあるアバター（33 体）
+## 位置のプリセットがあるアバター（34 体）
 
 次のアバターは、セットアップ画面でソケットの位置を合わせて入れられます。名前は、セットアップ画面の「位置のプリセット」に出る名前です。
 一覧にないアバターは、骨の位置から場所を推定します。
 
-Airi（愛莉）、Anon（あのん）、Aria、Chiffon（シフォン）、Chocolat（ショコラ）、Eyo（イヨ）、Ichigo（イチゴ）、Imeris（イメリス）、Karin（カリン）、Kikyo（桔梗）、Lasyusha（ラシューシャ）、Leefa（リーファ）、Lime（ライム）、Mafuyu（真冬）、Manuka（マヌカ）、Maya（舞夜）、Milfy（ミルフィ）、Milltina（ミルティナ）、Mizuki（瑞希）、Moe（萌）、Mophira（モフィラ）、Rindo（竜胆）、RunaRobotic（ルナ）、Rurune（ルルネ）、Selestia（セレスティア）、Shinano（しなの）、Shinra（森羅）、Sio（しお）、UltimateKissMa、Uruki（ウルキ）、Uzuki（卯月）、Velle（ヴェール）、Wolferia（ウルフェリア）
+Airi（愛莉）、Anon（あのん）、Aria、Binah（ビナア）、Chiffon（シフォン）、Chocolat（ショコラ）、Eyo（イヨ）、Ichigo（イチゴ）、Imeris（イメリス）、Karin（カリン）、Kikyo（桔梗）、Lasyusha（ラシューシャ）、Leefa（リーファ）、Lime（ライム）、Mafuyu（真冬）、Manuka（マヌカ）、Maya（舞夜）、Milfy（ミルフィ）、Milltina（ミルティナ）、Mizuki（瑞希）、Moe（萌）、Mophira（モフィラ）、Rindo（竜胆）、RunaRobotic（ルナ）、Rurune（ルルネ）、Selestia（セレスティア）、Shinano（しなの）、Shinra（森羅）、Sio（しお）、UltimateKissMa、Uruki（ウルキ）、Uzuki（卯月）、Velle（ヴェール）、Wolferia（ウルフェリア）
 
 ## 動作環境
 

@@ -15,6 +15,8 @@
 //
 //   The above copyright notice and this permission notice shall be included in all copies or
 //   substantial portions of the Software.
+//
+// Binah（ビナア）の数値は PCS に由来しません。Deep Blue が Binah に手で合わせたソケットの位置と向きから作りました。
 
 using System.Collections.Generic;
 using System.Linq;
@@ -57,7 +59,8 @@ namespace DeepBlue.EasyPlugSocket.Editor
 
     internal static class EPSPresets
     {
-        // 向き（X 軸まわりの角度）：胸 80°、前穴 90°、後穴 100° は全アバター共通。口だけアバターごとに違う。
+        // 向き（X 軸まわりの角度）：PCS に由来するアバターでは、胸 80°、前穴 90°、後穴 100° が共通で、口だけアバターごとに違う。
+        // 4 か所とも角度を決めたいアバター（Binah など）は、SpotPose を 4 つ渡す形で書く。
         private const float ChestPitch = 80f;
         private const float FrontPitch = 90f;
         private const float BackPitch = 100f;
@@ -66,14 +69,23 @@ namespace DeepBlue.EasyPlugSocket.Editor
             float mouthY, float mouthZ, float mouthPitch,
             float chestY, float chestZ, float frontY, float frontZ, float backY, float backZ)
         {
+            return P(name, keywords,
+                new SpotPose(mouthY, mouthZ, mouthPitch),
+                new SpotPose(chestY, chestZ, ChestPitch),
+                new SpotPose(frontY, frontZ, FrontPitch),
+                new SpotPose(backY, backZ, BackPitch));
+        }
+
+        private static AvatarPreset P(string name, string[] keywords, SpotPose mouth, SpotPose chest, SpotPose front, SpotPose back)
+        {
             return new AvatarPreset
             {
                 name = name,
                 keywords = keywords,
-                mouth = new SpotPose(mouthY, mouthZ, mouthPitch),
-                chest = new SpotPose(chestY, chestZ, ChestPitch),
-                front = new SpotPose(frontY, frontZ, FrontPitch),
-                back = new SpotPose(backY, backZ, BackPitch),
+                mouth = mouth,
+                chest = chest,
+                front = front,
+                back = back,
             };
         }
 
@@ -82,6 +94,12 @@ namespace DeepBlue.EasyPlugSocket.Editor
             P("Airi", new[] { "airi", "愛莉" }, 1.085f, 0.087f, 0f, 0.93f, 0.105f, 0.663f, 0.028f, 0.67f, -0.002f),
             P("Anon", new[] { "anon", "あのん" }, 1.13f, 0.078f, 30f, 0.965f, 0.093f, 0.663f, 0.035f, 0.665f, -0.02f),
             P("Aria", new[] { "aria", "アリア" }, 1.105f, 0.093f, 23f, 0.945f, 0.12f, 0.65f, 0.045f, 0.66f, -0.009f),
+            // Binah：Binah_Full_White に手で合わせたソケットの位置と向き（2026-12-10）。前穴だけ角度が 90° ではない。
+            P("Binah", new[] { "binah", "ビナア" },
+                new SpotPose(1.0994f, 0.0633f, 18.72275f),
+                new SpotPose(0.9464f, 0.0837f, ChestPitch),
+                new SpotPose(0.6539f, 0.028f, 86.59125f),
+                new SpotPose(0.6404f, -0.037f, BackPitch)),
             P("Chiffon", new[] { "chiffon", "シフォン" }, 1.002f, 0.038f, 0f, 0.86f, 0.065f, 0.59f, -0.001f, 0.598f, -0.04f),
             P("Chocolat", new[] { "chocolat", "ショコラ" }, 1.006f, 0.034f, 15f, 0.84f, 0.06f, 0.585f, -0.008f, 0.593f, -0.034f),
             P("Eyo", new[] { "eyo", "イヨ" }, 1.17f, 0.07f, 25f, 0.99f, 0.11f, 0.673f, 0.013f, 0.68f, -0.04f),

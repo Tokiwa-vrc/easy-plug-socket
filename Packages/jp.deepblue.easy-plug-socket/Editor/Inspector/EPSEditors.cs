@@ -281,7 +281,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
     }
 
     [CustomEditor(typeof(EPSPlug))]
-    internal class EPSPlugEditor : UnityEditor.Editor
+    internal partial class EPSPlugEditor : UnityEditor.Editor
     {
         private readonly Dictionary<Shader, string> _status = new Dictionary<Shader, string>();
 
@@ -343,6 +343,8 @@ namespace DeepBlue.EasyPlugSocket.Editor
             EPSGui.Prop(serializedObject, "deform", "ソケットに合わせて曲げる", "オフにすると Contact だけを出します（相手の音や反応は動きます）。");
             EPSGui.Prop(serializedObject, "stopPhysBones", "入っている間 PhysBone を止める", "このプラグの下にある PhysBone を止めて、真っすぐに戻します。");
 
+            ShapesGui(plug);
+
             EPSGui.Header("反応する相手");
             EPSGui.Prop(serializedObject, "allowOthers", "ほかの人のソケット");
             EPSGui.Prop(serializedObject, "allowSelf", "自分のソケット", "腰に付いたプラグは、腰にある自分のソケットには反応しません。");
@@ -372,6 +374,83 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 else EPSGui.Note(pair.Key.name + "：曲げられません（Contact は動きます）。" + pair.Value, MessageType.Warning);
             }
             serializedObject.ApplyModifiedProperties();
+        }
+    }
+
+    internal partial class EPSPlugEditor
+    {
+        private bool _shapesOpen;
+
+        /// <summary>形の切り替えとオン・オフ（0.4.0）。ほかのギミックが使う項目なので、ふだんは畳んでおく。</summary>
+        private void ShapesGui(EPSPlug plug)
+        {
+            var list = serializedObject.FindProperty("shapes");
+            var enableName = serializedObject.FindProperty("enableParameter");
+            _shapesOpen = EditorGUILayout.Foldout(_shapesOpen || list.arraySize > 0 || enableName.stringValue.Length > 0,
+                "形の切り替え・オン・オフ（ほかのギミック向け）", true);
+            if (!_shapesOpen) return;
+
+            EditorGUI.indentLevel++;
+            EPSGui.Note("1 本のプラグで、いくつかの形を切り替えて使うときの設定です。形を見せる・隠すのは使う側のギミックが行い、"
+                        + "EPS は選ばれた形の長さと太さで、曲げる計算とソケットへ伝える大きさを切り替えます。形の一覧が空なら、上の「メッシュ」「大きさ」を使います。", MessageType.None);
+            EPSGui.Prop(serializedObject, "shapeParameter", "形を選ぶパラメーター（Int）", "値が形の番号（0 から）です。パラメーターは使う側のギミックが用意します。");
+            EPSGui.Prop(serializedObject, "enableParameter", "オン・オフのパラメーター（Bool）", "オフのあいだは Contact を止め、メッシュは曲がりません。空のときはいつもオンです。");
+
+            for (var i = 0; i < list.arraySize; i++)
+            {
+                var e = list.GetArrayElementAtIndex(i);
+                EditorGUILayout.Space(4);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField("形 " + i, EditorStyles.boldLabel, GUILayout.Width(60));
+                    if (GUILayout.Button("消す", GUILayout.Width(60)))
+                    {
+                        list.DeleteArrayElementAtIndex(i);
+                        break;
+                    }
+                }
+                EditorGUILayout.PropertyField(e.FindPropertyRelative("name"), new GUIContent("名前"));
+                EditorGUILayout.PropertyField(e.FindPropertyRelative("renderers"), new GUIContent("メッシュ"), true);
+                EditorGUILayout.PropertyField(e.FindPropertyRelative("autoSize"), new GUIContent("メッシュから測る"));
+                var shape = i < plug.shapes.Count ? plug.shapes[i] : null;
+                if (e.FindPropertyRelative("autoSize").boolValue)
+                {
+                    var rs = shape != null && shape.renderers != null ? shape.renderers.FindAll(r => r != null) : new List<Renderer>();
+                    if (rs.Count > 0 && PlugMeasure.Measure(plug.transform, rs, out var l, out var r))
+                    {
+                        var sc = EPSBuilder.WorldScale(plug.transform);
+                        EditorGUILayout.LabelField("測った長さ・太さ（直径）", (l * sc * 100f).ToString("F1") + " cm・" + (r * sc * 200f).ToString("F1") + " cm");
+                        if (Event.current.type == EventType.Repaint && shape != null
+                            && (Mathf.Abs(shape.length - l) > 1e-5f || Mathf.Abs(shape.radius - r) > 1e-5f))
+                        {
+                            shape.length = l;
+                            shape.radius = r;
+                        }
+                    }
+                    else
+                    {
+                        EPSGui.Note("メッシュが見つからないか、先端（+Z）の側に頂点がありません。", MessageType.Warning);
+                    }
+                }
+                else
+                {
+                    EditorGUILayout.PropertyField(e.FindPropertyRelative("length"), new GUIContent("長さ（ローカル）"));
+                    EditorGUILayout.PropertyField(e.FindPropertyRelative("radius"), new GUIContent("太さ・半径（ローカル）"));
+                }
+            }
+            if (GUILayout.Button("形を足す"))
+            {
+                list.arraySize++;
+                var e = list.GetArrayElementAtIndex(list.arraySize - 1);
+                e.FindPropertyRelative("name").stringValue = "";
+                e.FindPropertyRelative("renderers").arraySize = 0;
+                e.FindPropertyRelative("autoSize").boolValue = true;
+            }
+            if (list.arraySize > 1 && serializedObject.FindProperty("shapeParameter").stringValue.Trim().Length == 0)
+            {
+                EPSGui.Note("形を選ぶパラメーターが空なので、いつも最初の形を使います。", MessageType.Warning);
+            }
+            EditorGUI.indentLevel--;
         }
     }
 

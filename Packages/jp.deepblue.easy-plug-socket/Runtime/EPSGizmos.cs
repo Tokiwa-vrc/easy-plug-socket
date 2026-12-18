@@ -124,6 +124,12 @@ namespace DeepBlue.EasyPlugSocket
             var t = plug.transform;
             var length = plug.length;
             var radius = plug.radius;
+            if (plug.UsesShapes && plug.shapes[0] != null)
+            {
+                // 形の一覧を使うときは、最初の形の大きさで描く
+                length = plug.shapes[0].length;
+                radius = plug.shapes[0].radius;
+            }
             var head = Mathf.Min(radius * 1.8f, length * 0.4f);
 
             var oldMatrix = Handles.matrix;

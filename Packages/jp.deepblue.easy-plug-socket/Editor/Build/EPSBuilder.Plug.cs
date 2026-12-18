@@ -27,6 +27,23 @@ namespace DeepBlue.EasyPlugSocket.Editor
         public VRCContactReceiver recvCompat, recvOthers, recvSelf;
         public string nearCompat, nearOthers, nearSelf;
         public List<VRCPhysBone> physBones = new List<VRCPhysBone>();
+
+        // ---- 形の切り替え（0.4.0）----
+        public bool usesShapes;
+        public readonly List<ShapeBuild> shapes = new List<ShapeBuild>();
+        /// <summary>いちばん長い形。受け手と、形の一覧を使うときの送り手の基準の大きさにする。</summary>
+        public int baseShape;
+        /// <summary>旧方式のソケット向けの送り手（Width）の半径の基準（ローカル単位）。</summary>
+        public float widthBaseRadius;
+        /// <summary>形の切り替えで大きさを動かす送り手。後段（Late）で部品を足すものも、パスを決めるために先に入れ物だけ作る。</summary>
+        public GameObject sphereObj, widthObj;
+    }
+
+    internal class ShapeBuild
+    {
+        public string name;
+        public List<Renderer> renderers = new List<Renderer>();
+        public float length, radius;
     }
 
     internal static partial class EPSBuilder
@@ -100,6 +117,42 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 }
             }
 
+            // ---- 形の切り替え（0.4.0）：形ごとに長さと太さを測る ----
+            // 大きさを切り替えるアニメーションはこの段階で作るので、測るのもここで行う（測る基準の Frame はもうある）。
+            if (plug.UsesShapes)
+            {
+                b.usesShapes = true;
+                foreach (var shape in plug.shapes)
+                {
+                    var sb = new ShapeBuild { name = shape != null ? shape.name : "" };
+                    if (shape != null && shape.renderers != null)
+                    {
+                        sb.renderers = shape.renderers
+                            .Where(r => r != null && (r is SkinnedMeshRenderer || r is MeshRenderer))
+                            .Distinct().ToList();
+                    }
+                    sb.length = Mathf.Max(0.001f, shape != null ? shape.length : 0.15f);
+                    sb.radius = Mathf.Max(0.0005f, shape != null ? shape.radius : 0.02f);
+                    if (shape != null && shape.autoSize && sb.renderers.Count > 0
+                        && PlugMeasure.Measure(b.frame, sb.renderers, out var l, out var r))
+                    {
+                        sb.length = l;
+                        sb.radius = r;
+                    }
+                    sb.radius = Mathf.Min(sb.radius, sb.length);
+                    b.shapes.Add(sb);
+                }
+                for (var i = 1; i < b.shapes.Count; i++)
+                {
+                    if (b.shapes[i].length > b.shapes[b.baseShape].length) b.baseShape = i;
+                }
+                var floor = 0.01f / WorldScale(b.frame);
+                var bs = b.shapes[b.baseShape];
+                b.widthBaseRadius = Mathf.Max(floor, bs.length - bs.radius * 2f);
+                b.sphereObj = Child(b.container.transform, "Sender (Sphere)");
+                b.widthObj = Child(b.container.transform, "Sender (Width)");
+            }
+
             // ソケットの近くで止める PhysBone（このプラグの下にあるものだけ）
             if (plug.deform && plug.stopPhysBones)
             {
@@ -166,23 +219,111 @@ namespace DeepBlue.EasyPlugSocket.Editor
         }
 
         // ------------------------------------------------------------------
+        // プラグ：形の切り替えと、オン・オフ（0.4.0）
+        // ------------------------------------------------------------------
+        /// <summary>形 i のときの、送り手の入れ物の拡大率（エンベロープ・根元の球・旧方式の幅）。</summary>
+        private static void ShapeScales(PlugBuild b, int i, out Vector3 envelope, out Vector3 sphere, out Vector3 width)
+        {
+            var sh = b.shapes[i];
+            var bs = b.shapes[b.baseShape];
+            envelope = Vector3.one * (sh.length / Mathf.Max(bs.length, 1e-6f));
+            sphere = new Vector3(sh.radius, sh.radius, sh.length);
+            var floor = 0.01f / WorldScale(b.frame);
+            width = Vector3.one * (Mathf.Max(floor, sh.length - sh.radius * 2f) / Mathf.Max(b.widthBaseRadius, 1e-6f));
+        }
+
+        private static void BuildPlugSwitchLayers(FxBuilder fx, PlugBuild b, Transform avatarRoot)
+        {
+            var plug = b.component;
+            var containerPath = FxBuilder.PathOf(b.container.transform, avatarRoot);
+
+            // ---- 形の切り替え：送り手の大きさを形ごとに変える（受け手はいちばん長い形に合わせたまま）----
+            var shapeParam = plug.shapeParameter != null ? plug.shapeParameter.Trim() : "";
+            if (b.usesShapes && b.shapes.Count >= 2 && shapeParam.Length > 0)
+            {
+                fx.Int(shapeParam);
+                var sm = fx.Layer("EPS Plug " + b.index + " Shape");
+                AnimatorState first = null;
+                for (var i = 0; i < b.shapes.Count; i++)
+                {
+                    ShapeScales(b, i, out var env, out var sph, out var wid);
+                    var clip = FxBuilder.Clip("EPS Plug " + b.index + " Shape " + i);
+                    if (b.envelopeSender != null) FxBuilder.SetScale(clip, containerPath + "/" + b.envelopeSender.gameObject.name, env);
+                    FxBuilder.SetScale(clip, containerPath + "/" + b.sphereObj.name, sph);
+                    FxBuilder.SetScale(clip, containerPath + "/" + b.widthObj.name, wid);
+                    var label = string.IsNullOrWhiteSpace(b.shapes[i].name) ? "Shape " + i : i + " " + b.shapes[i].name;
+                    var st = fx.State(sm, label, clip, 1, i);
+                    if (first == null) first = st;
+                    FxBuilder.Any(sm, st, Cond.Is(shapeParam, i));
+                }
+                sm.defaultState = first;
+            }
+            else if (b.usesShapes && b.shapes.Count >= 2)
+            {
+                Debug.LogWarning("[EPS] プラグ「" + plug.name + "」には形が " + b.shapes.Count + " つありますが、形を選ぶパラメーターが空なので、いつも最初の形を使います。", plug);
+            }
+
+            // ---- オン・オフ：Contact を止め、マテリアルの変形も止める ----
+            var enableParam = plug.enableParameter != null ? plug.enableParameter.Trim() : "";
+            if (enableParam.Length > 0)
+            {
+                fx.Bool(enableParam, true);
+                var on = FxBuilder.Clip("EPS Plug " + b.index + " On");
+                var off = FxBuilder.Clip("EPS Plug " + b.index + " Off");
+                FxBuilder.SetActive(on, containerPath, true);
+                FxBuilder.SetActive(off, containerPath, false);
+                if (plug.deform)
+                {
+                    var targets = b.usesShapes
+                        ? b.shapes.SelectMany(x => x.renderers).Distinct().ToList()
+                        : PlugMeasure.FindRenderers(plug);
+                    foreach (var r in targets)
+                    {
+                        if (r == null) continue;
+                        var path = FxBuilder.PathOf(r.transform, avatarRoot);
+                        FxBuilder.SetFloat(on, path, r.GetType(), "material._EPS_Enabled", 1f);
+                        FxBuilder.SetFloat(off, path, r.GetType(), "material._EPS_Enabled", 0f);
+                    }
+                }
+                var sm = fx.Layer("EPS Plug " + b.index + " Enable");
+                var stOn = fx.State(sm, "On", on, 1, 0);
+                var stOff = fx.State(sm, "Off", off, 1, 1);
+                sm.defaultState = stOn;
+                FxBuilder.Go(stOn, stOff, Cond.False(enableParam));
+                FxBuilder.Go(stOff, stOn, Cond.True(enableParam));
+            }
+        }
+
+        // ------------------------------------------------------------------
         // プラグ：第 2 段階（寸法・メッシュ・マテリアル）
         // ------------------------------------------------------------------
         private static void FinishPlug(BuildContext ctx, PlugBuild b)
         {
             var plug = b.component;
-            var renderers = PlugMeasure.FindRenderers(plug);
-            var length = Mathf.Max(0.001f, plug.length);
-            var radius = Mathf.Max(0.0005f, plug.radius);
-            if (plug.autoSize && renderers.Count > 0)
+            List<Renderer> renderers;
+            float length, radius;
+            if (b.usesShapes)
             {
-                if (PlugMeasure.Measure(b.frame, renderers, out var l, out var r))
-                {
-                    length = l;
-                    radius = r;
-                }
+                // 形の一覧を使うとき：受け手と送り手の基準は、いちばん長い形（第 1 段階で測った値）
+                renderers = b.shapes.SelectMany(x => x.renderers).Where(r => r != null).Distinct().ToList();
+                length = b.shapes[b.baseShape].length;
+                radius = b.shapes[b.baseShape].radius;
             }
-            radius = Mathf.Min(radius, length);
+            else
+            {
+                renderers = PlugMeasure.FindRenderers(plug);
+                length = Mathf.Max(0.001f, plug.length);
+                radius = Mathf.Max(0.0005f, plug.radius);
+                if (plug.autoSize && renderers.Count > 0)
+                {
+                    if (PlugMeasure.Measure(b.frame, renderers, out var l, out var r))
+                    {
+                        length = l;
+                        radius = r;
+                    }
+                }
+                radius = Mathf.Min(radius, length);
+            }
 
             var scale = WorldScale(b.frame);
 
@@ -195,6 +336,11 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 b.envelopeSender.position = new Vector3(0, 0, length * 0.5f);
                 b.envelopeSender.radius = radius;
                 b.envelopeSender.height = length;
+                if (b.usesShapes)
+                {
+                    ShapeScales(b, 0, out var env, out _, out _);
+                    b.envelopeSender.transform.localScale = env;
+                }
             }
 
             // ---- 受け手 ----
@@ -218,7 +364,25 @@ namespace DeepBlue.EasyPlugSocket.Editor
             }
 
             // ---- メッシュとマテリアル ----
-            if (plug.deform)
+            if (plug.deform && b.usesShapes)
+            {
+                // 形ごとに、その形の長さと太さでマテリアルを作る（曲げる計算はマテリアルの値を使う）
+                var done = new HashSet<Renderer>();
+                foreach (var shape in b.shapes)
+                {
+                    foreach (var renderer in shape.renderers)
+                    {
+                        if (renderer == null) continue;
+                        if (!done.Add(renderer))
+                        {
+                            Debug.LogWarning("[EPS] メッシュ「" + renderer.name + "」が 2 つ以上の形に入っています。最初の形の長さと太さで曲げます。", renderer);
+                            continue;
+                        }
+                        PlugMaterials.Apply(ctx, renderer, b.frame, shape.length, shape.radius);
+                    }
+                }
+            }
+            else if (plug.deform)
             {
                 foreach (var renderer in targets)
                 {
@@ -253,8 +417,13 @@ namespace DeepBlue.EasyPlugSocket.Editor
             }
             if (sphereTags.Count > 0)
             {
-                b.sphere = Child(b.container.transform, "Sender (Sphere)").transform;
+                b.sphere = b.sphereObj != null ? b.sphereObj.transform : Child(b.container.transform, "Sender (Sphere)").transform;
                 b.sphere.localScale = new Vector3(b.radius, b.radius, b.length);
+                if (b.usesShapes)
+                {
+                    ShapeScales(b, 0, out _, out var sph, out _);
+                    b.sphere.localScale = sph;
+                }
                 var sphereSender = b.sphere.gameObject.AddComponent<VRCContactSender>();
                 sphereSender.shapeType = ContactBase.ShapeType.Sphere;
                 sphereSender.radius = 1f;
@@ -264,9 +433,16 @@ namespace DeepBlue.EasyPlugSocket.Editor
             // ---- 旧方式のソケット向け ----
             if (b.allowOthers)
             {
-                var widthSender = Child(b.container.transform, "Sender (Width)").AddComponent<VRCContactSender>();
+                var widthObj = b.widthObj != null ? b.widthObj : Child(b.container.transform, "Sender (Width)");
+                var widthSender = widthObj.AddComponent<VRCContactSender>();
                 widthSender.shapeType = ContactBase.ShapeType.Sphere;
                 widthSender.radius = Mathf.Max(0.01f / scale, b.length - b.radius * 2f);
+                if (b.usesShapes)
+                {
+                    widthSender.radius = b.widthBaseRadius;
+                    ShapeScales(b, 0, out _, out _, out var wid);
+                    widthObj.transform.localScale = wid;
+                }
                 widthSender.collisionTags = new List<string> { EPSTags.LegacyPlugWidth };
 
                 var rootSender = Child(b.container.transform, "Sender (Root)").AddComponent<VRCContactSender>();

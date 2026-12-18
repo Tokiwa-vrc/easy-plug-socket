@@ -19,6 +19,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
         public static Cond Less(string p, float v) => new Cond { mode = AnimatorConditionMode.Less, parameter = p, threshold = v };
         public static Cond True(string p) => new Cond { mode = AnimatorConditionMode.If, parameter = p, threshold = 0 };
         public static Cond False(string p) => new Cond { mode = AnimatorConditionMode.IfNot, parameter = p, threshold = 0 };
+        public static Cond Is(string p, int v) => new Cond { mode = AnimatorConditionMode.Equals, parameter = p, threshold = v };
     }
 
     /// <summary>FX に足すアニメーターを組み立てる小さな道具。</summary>
@@ -39,6 +40,12 @@ namespace DeepBlue.EasyPlugSocket.Editor
         {
             if (!_params.Add(name)) return;
             controller.AddParameter(new AnimatorControllerParameter { name = name, type = AnimatorControllerParameterType.Float, defaultFloat = def });
+        }
+
+        public void Int(string name, int def = 0)
+        {
+            if (!_params.Add(name)) return;
+            controller.AddParameter(new AnimatorControllerParameter { name = name, type = AnimatorControllerParameterType.Int, defaultInt = def });
         }
 
         public void Bool(string name, bool def = false)
@@ -104,6 +111,13 @@ namespace DeepBlue.EasyPlugSocket.Editor
         public static void SetFloat(AnimationClip clip, string path, System.Type type, string property, float value)
         {
             clip.SetCurve(path, type, property, AnimationCurve.Constant(0f, 1f / 60f, value));
+        }
+
+        public static void SetScale(AnimationClip clip, string path, Vector3 scale)
+        {
+            clip.SetCurve(path, typeof(Transform), "m_LocalScale.x", AnimationCurve.Constant(0f, 1f / 60f, scale.x));
+            clip.SetCurve(path, typeof(Transform), "m_LocalScale.y", AnimationCurve.Constant(0f, 1f / 60f, scale.y));
+            clip.SetCurve(path, typeof(Transform), "m_LocalScale.z", AnimationCurve.Constant(0f, 1f / 60f, scale.z));
         }
 
         /// <summary>アニメーターのパラメーターを動かすクリップ（AAP）。</summary>

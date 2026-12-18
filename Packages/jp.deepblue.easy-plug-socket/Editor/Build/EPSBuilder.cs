@@ -190,6 +190,7 @@ namespace DeepBlue.EasyPlugSocket.Editor
             {
                 var build = BuildPlugObjects(plug, plugIndex, state, bones);
                 BuildPlugLayer(fx, build, avatarRoot);
+                BuildPlugSwitchLayers(fx, build, avatarRoot);
                 state.plugs.Add(build);
                 plugIndex++;
             }
@@ -780,23 +781,63 @@ namespace DeepBlue.EasyPlugSocket.Editor
             if (s.depthParamS != null) FxBuilder.AddDirect(sum, sumClip, s.depthParamS);
             AddBlendTree(generated, "EPS Depth Sum " + s.index, sum);
 
-            var n = 0;
+            // ブレンドシェイプは、表情などほかの層より後ろ（優先される側）の層で動かす（0.4.0）。
+            // これまでは MA Merge Blend Tree で入れていて、その層は FX の一番最初に置かれるため、
+            // 表情の層が同じ形を動かしていると上書きされて動かなかった。
+            // プラグが入っている間（深さが 0 より大きい間）だけ書き、抜けたら何も書かない状態に戻すので、
+            // ふだんは表情の側がそのまま形を動かせる。
+            //
+            // 行ごとの「深さ → 値」は、始まり・終わりの深さで折れる線なので、すべての行の折れ目を並べた
+            // 1 本の 1D ブレンドツリーで、行ごとの値をそのまま再現する（行をまとめる重みのパラメーターが要らない）。
+            var rows = new List<(string path, string prop, float t0, float t1, float v0, float v1)>();
             foreach (var shape in shapes)
             {
-                var path = FxBuilder.PathOf(shape.renderer.transform, avatarRoot);
-                var prop = "blendShape." + shape.blendShape;
-                var a = FxBuilder.Clip("EPS Shape " + s.index + "_" + n + " A");
-                FxBuilder.SetFloat(a, path, typeof(SkinnedMeshRenderer), prop, shape.startValue);
-                var b = FxBuilder.Clip("EPS Shape " + s.index + "_" + n + " B");
-                FxBuilder.SetFloat(b, path, typeof(SkinnedMeshRenderer), prop, shape.endValue);
                 var t0 = Mathf.Clamp01(shape.startDepth / EPSTags.DepthRange);
                 var t1 = Mathf.Clamp01(shape.endDepth / EPSTags.DepthRange);
-                if (t1 <= t0) t1 = t0 + 0.001f;
-                var tree = FxBuilder.Tree1D("EPS Shape " + s.index + "_" + n, s.depthSum, (t0, a), (t1, b));
-                AddBlendTree(generated, "EPS Shape " + s.index + "_" + n, tree);
-                n++;
+                if (t1 <= t0) t1 = Mathf.Min(1f, t0 + 0.001f);
+                if (t1 <= t0) t0 = t1 - 0.001f;
+                rows.Add((FxBuilder.PathOf(shape.renderer.transform, avatarRoot), "blendShape." + shape.blendShape,
+                    t0, t1, shape.startValue, shape.endValue));
             }
+            var stops = new SortedSet<float> { 0f, 1f };
+            foreach (var r in rows)
+            {
+                stops.Add(r.t0);
+                stops.Add(r.t1);
+            }
+            var items = new List<(float, Motion)>();
+            foreach (var t in stops)
+            {
+                var clip = FxBuilder.Clip("EPS Shape " + s.index + " @" + t.ToString("0.###"));
+                foreach (var r in rows)
+                {
+                    var u = Mathf.Clamp01((t - r.t0) / Mathf.Max(r.t1 - r.t0, 1e-6f));
+                    FxBuilder.SetFloat(clip, r.path, typeof(SkinnedMeshRenderer), r.prop, Mathf.Lerp(r.v0, r.v1, u));
+                }
+                items.Add((t, clip));
+            }
+            var tree = FxBuilder.Tree1D("EPS Shape " + s.index, s.depthSum, items.ToArray());
+            var depthFx = new FxBuilder("EPS Depth " + s.index);
+            depthFx.Float(s.depthSum);
+            var sm = depthFx.Layer("EPS Depth " + s.index);
+            var idle = depthFx.State(sm, "Idle", null, 1, 0);
+            var active = depthFx.State(sm, "Active", tree, 1, 1);
+            sm.defaultState = idle;
+            FxBuilder.Go(idle, active, Cond.Greater(s.depthSum, 0.0005f));
+            FxBuilder.Go(active, idle, Cond.Less(s.depthSum, 0.0005f));
+            var go = Child(generated, "EPS Depth " + s.index);
+            var merge = go.AddComponent<ModularAvatarMergeAnimator>();
+            merge.animator = depthFx.controller;
+            merge.layerType = VRCAvatarDescriptor.AnimLayerType.FX;
+            merge.pathMode = MergeAnimatorPathMode.Absolute;
+            // 何も書かない状態（Idle）が、Write Defaults で既定値を書いて表情を止めてしまわないよう、いつもオフにする
+            merge.matchAvatarWriteDefaults = false;
+            merge.deleteAttachedAnimator = false;
+            merge.layerPriority = DepthLayerPriority;
         }
+
+        /// <summary>深さのブレンドシェイプの層の並び。大きいほど後ろ（優先）。表情のギミックより後ろに置く。</summary>
+        internal const int DepthLayerPriority = 100000;
 
         private static void AddBlendTree(Transform generated, string name, BlendTree tree)
         {
@@ -947,6 +988,11 @@ namespace DeepBlue.EasyPlugSocket.Editor
                 if (AttachBone(at, bones) == HumanBodyBones.Hips) ownPlugOnHips = true;
             }
 
+            // ボーンへの移動（MA・VRCFury の Armature Link など）が済んだので、腰に付いたかを見直す（0.4.0）。
+            // PCS の目標（<PCS Target>）は VRCFury の Armature Link で腰へ移るので、第 1 段階では腰と分からず、
+            // 同じアバターの腰のプラグが、その中の前穴・後穴に入ってしまっていた。
+            foreach (var s in state.sockets) RecheckHips(s, bones, state.selfId);
+
             foreach (var s in state.sockets) LateSocket(s, selfSuffixes, ownPlugOnHips);
 
             // 自分のアバターに SPS のソケット（VRCFury が作ったもの）があるか。EPS のソケットが出す Sender は数えない。
@@ -1017,6 +1063,41 @@ namespace DeepBlue.EasyPlugSocket.Editor
                     applyCondition = VRCHeadChop.HeadChopBone.ApplyCondition.AlwaysApply,
                 }).ToArray();
             }
+        }
+
+        /// <summary>
+        /// ソケットが最終的に腰に付いたかを、いまの親子関係で見直し、変わっていればタグを付け直す。
+        /// 腰のソケット：「腰以外」の自分用のタグを出さない・自分のプラグは「腰以外」のものだけ拾う・SPS の場所のタグは hips。
+        /// </summary>
+        private static void RecheckHips(SocketBuild s, Dictionary<Transform, HumanBodyBones> bones, uint selfId)
+        {
+            if (s.root == null) return;
+            var bone = AttachBone(s.root, bones);
+            var hips = bone == HumanBodyBones.Hips;
+            if (hips == s.onHips) return;
+            s.onHips = hips;
+
+            var notHipsSocket = EPSTags.SelfSocketNotHips(selfId);
+            if (s.epsSender != null && s.allowSelf && s.epsSender.collisionTags != null)
+            {
+                if (hips) s.epsSender.collisionTags.Remove(notHipsSocket);
+                else if (!s.epsSender.collisionTags.Contains(notHipsSocket)) s.epsSender.collisionTags.Add(notHipsSocket);
+            }
+
+            var from = hips ? EPSTags.SelfPlug(selfId) : EPSTags.SelfPlugNotHips(selfId);
+            var to = hips ? EPSTags.SelfPlugNotHips(selfId) : EPSTags.SelfPlug(selfId);
+            foreach (var r in new[] { s.senseS, s.depthS, s.nearS })
+            {
+                if (r == null || r.collisionTags == null) continue;
+                for (var i = 0; i < r.collisionTags.Count; i++)
+                {
+                    if (r.collisionTags[i] == from) r.collisionTags[i] = to;
+                }
+            }
+
+            s.spsChannelTags = new List<string> { EPSTags.SocketPublic };
+            foreach (var ch in SpsChannels(bone)) s.spsChannelTags.Add(EPSTags.SocketPrefix + ch);
+            Debug.Log("[EPS] ソケット「" + s.menuName + "」は、ほかの道具がボーンへ移したあとで " + (hips ? "腰" : "腰以外") + " に付いていたので、自分用のタグを付け直しました。");
         }
 
         private static void LateSocket(SocketBuild s, List<string> selfSuffixes, bool ownPlugOnHips)
